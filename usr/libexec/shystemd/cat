@@ -1,0 +1,19 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       cat
+#             show the unit files of the given units
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
+showUnitFile()
+{
+  local filename="${SYSTEMD_CONF_ROOT}/system/$1.service"
+
+  echo "# ${filename}"
+  cat "${filename}"
+}
+
+forEachUnit showUnitFile

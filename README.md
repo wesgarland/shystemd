@@ -64,10 +64,10 @@ test environments include:
 best-known tool for the same problem: a single Python 3 script, EUPL-licensed. Choose by what you
 need:
 
-- **Commands and directives:** it covers more of both, including `status`, `is-active`, `cat`,
-  `kill`, `mask`, `list-unit-files`, `ExecStartPre`, `ExecStop` and timeouts.
-  Shystemd covers the commands an installer or test harness uses: start, stop, restart,
-  daemon-reload and list-units.
+- **Commands and directives:** it covers more of both, including `mask`, `show`, `reload`,
+  `ExecStartPre`, `ExecStop` and timeouts. Shystemd covers the commands installers, test harnesses
+  and people checking on a service use: start, stop, restart, status, kill, is-active, cat and
+  the unit listings.
 - **Logs:** its `journalctl3.py` shows one unit's log (`-u`, `-f`, `-n`). Shystemd's `jhournalctl`
   merges several units' logs by time and supports `--since`, `--until` and `--grep`.
 - **Dependencies:** it starts units one after another, ordered by `After=`. Shystemd turns `After=`
@@ -145,7 +145,10 @@ Run it and read its output:
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl start hello
+systemctl status hello
+systemctl is-active hello && echo running
 systemctl list-units
+sudo systemctl kill -s HUP hello
 journalctl -u hello -n 20
 journalctl -u hello -f
 sudo systemctl restart hello
@@ -206,6 +209,11 @@ however they are relatively minor.
 - `systemctl` can send logs to syslog and the journal; `shystemctl` can only send to one or the
   other.
 - `enable` and `disable` are accepted and do nothing: there is no boot to start units at.
+  `is-enabled` and `list-unit-files` report a unit with an `[Install]` section as enabled and one
+  without as static.
+- Units start with `SIGHUP` at its default disposition only where `env` is GNU coreutils 8.31 or
+  later; elsewhere (macOS) they inherit `daemon`'s ignored `SIGHUP`, which shell scripts cannot
+  trap.
 - `$VAR` and `${VAR}` in `ExecStart` are expanded by the shell, from `Environment=` and
   `EnvironmentFile=`. Unlike systemd, `${VAR}` is split into words like `$VAR` unless quoted, and
   `$$` is the shell's process id rather than a literal `$`.
@@ -217,11 +225,20 @@ daemon-reload          | Parse the unit files so that they can be used by other 
 start PATTERN...       | Start (activate) one or more units specified on the command line.
 stop PATTERN...        | Stop (deactivate) one or more units specified on the command line.
 restart PATTERN...     | Stop and then start one or more units. Units not running yet are started.
-list-units [PATTERN]   | List the units shystemd can manage.
+status PATTERN...      | Show each unit's state, main process and last 10 log lines; exits 3 if any is not active.
+is-active PATTERN...   | Print `active` or `inactive` for each unit; exits 3 if any is not active.
+kill [-s SIGNAL] PATTERN... | Send a signal (default `TERM`) to each unit's processes.
+cat PATTERN...         | Show the unit files.
+list-units [PATTERN]   | List the units shystemd can manage, with their state.
+list-unit-files [PATTERN] | List the unit files, and whether each is enabled.
+is-enabled PATTERN...  | Print `enabled` or `static` for each unit.
 enable, disable        | Accepted for compatibility; they do nothing.
 show-config PATTERN... | *extension* - dump configuration information to console.
 destroy                | *extension* - kill every process this install started; for cleaning up test environments.
 help                   | List the available commands.
+
+Options may come before or after the command, as with `systemctl`. `shystemctl` exits with the
+command's status, so a failed `start` or `stop` fails the caller.
 
 ### jhournalctl options
 Option                       | Description

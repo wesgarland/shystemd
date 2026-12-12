@@ -1,0 +1,28 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       status
+#             show the state of the given units and the end of their logs; exit status 3
+#             when any of them is not active, as systemctl does
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
+# forEachUnit runs showStatus in a subshell, so units that are not active are noted in a file
+inactive="`mktemp`"
+trap 'rm -f "$inactive"' EXIT
+
+showStatus()
+{
+  local state=`$make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-active-state`
+
+  $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-status
+  echo
+  "${SHYSTEMD_BIN_DIR}"/jhournalctl -u "$1" -n 10 --no-pager 2>/dev/null
+  echo
+  [ "${state%% *}" = "active" ] || echo "$1" >> "$inactive"
+}
+
+forEachUnit showStatus
+[ ! -s "$inactive" ] || exit 3

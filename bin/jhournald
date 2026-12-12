@@ -112,13 +112,14 @@ echo "[$$] Monitoring $pipe"
 echo "${ESC_SEQ} owner $$" >> "${pipe}" &
 sleep 1
 
+# The pipe is opened read-write so that it never reaches end of file: lines are read as they
+# arrive, and a writer closing the pipe does not end the loop.
+exec 3<> "${pipe}"
 while true
 do
   pid=''
-  
-  tail -F "${pipe}" \
-  | sed -u -e 's/%/%%/g' \
-  | while IFS="" read line
+
+  while IFS="" read -r line <&3
     do
       if [[ "$line" =~ ^("${ESC_SEQ} ")([^ ]*)( )(.*) ]]; then
         case "${BASH_REMATCH[2]}" in
@@ -145,7 +146,7 @@ do
         pid="`pgrep -P $daemonPid .`"
       fi
 
-      TZ=UTC LC_ALL=C date +"%s $HOSTNAME $name[$pid] $line" >> "${JHOURNALD_LOG_DIR}/${unit}.journal"
+      printf '%s %s %s[%s] %s\n' "`date +%s`" "$HOSTNAME" "$name" "$pid" "$line" >> "${JHOURNALD_LOG_DIR}/${unit}.journal"
     done
   [ "$?" = 0 ] || exit 2
 done

@@ -232,6 +232,3 @@ fi
     ${SYSTEMD_PAGER:-less -FEd}
   fi
 )
-
-  [ "$since" -o "$until" ] && [ "$lines" = "" ] && lines=10
-  

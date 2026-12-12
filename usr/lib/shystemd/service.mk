@@ -203,9 +203,13 @@ endif #Unit_ConditionPathExists
 # Launches an instance of daemon to monitor the process, and (by means of $(start-deps)),
 # and instance which monitors jhournald if this service is configured ot used the journal.
 #
+# ExecStart's $VAR and ${VAR} are expanded by the shell running this rule, with the unit's
+# Environment= exported first so that they take the unit's values, as systemd does.
+exportEnvironment = $(if $(Service_Environment),export $(foreach assignment,$(Service_Environment),'$(assignment)');)
+
 start: $(start-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Starting unit $(unit)
-	$(launch) -- $(Service_ExecStart)
+	$(exportEnvironment) $(launch) -- $(Service_ExecStart)
 ifeq ($(Service_RemainAfterExit),yes)
 	$(touch) $(scratchDir)/$(unit).ran
 endif
@@ -222,7 +226,7 @@ stop: $(stop-deps)
 	$(rm) -f $(scratchDir)/$(unit).ran
 ifeq ($(Service_Type),forking) 
         # service-managed pid file, daemon has already exited
-	[ -f $(Service_PIDFILE) ] && $(sudoUser) kill -$(Service_KillSignal) $(Service_PIDFile) || true
+	[ -f $(Service_PIDFile) ] && $(sudoUser) pkill -$(Service_KillSignal) -F $(Service_PIDFile) || true
 	[ -f $(Service_PIDFile) ] && $(sudoUser) pkill -0 -F $(Service_PIDFile) && sleep 1 && $(sudoUser) pkill -TERM -F $(Service_PIDFile) || true
 	[ -f $(Service_PIDFile) ] && $(sudoUser) pkill -0 -F $(Service_PIDFile) && sleep 1 && $(sudoUser) pkill -TERM -F $(Service_PIDFile) || true
 	[ -f $(Service_PIDFile) ] && $(sudoUser) pkill -0 -F $(Service_PIDFile) && sleep 1 && $(sudoUser) pkill -9    -F $(Service_PIDFile) || true

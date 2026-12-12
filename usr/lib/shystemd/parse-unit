@@ -58,9 +58,16 @@ egrep \
         var="${BASH_REMATCH[1]}"
         value="${BASH_REMATCH[3]}"
       else
-        echo "Warning: unrecognized line '${line}' in section ${secttion}" >&2
+        echo "Warning: unrecognized line '${line}' in section ${section}" >&2
+        continue
       fi
-    
+
+      # Exec*= command prefixes (- @ : + ! |) become their own variable, e.g. Service_ExecStart_prefix
+      if [[ "$var" == Exec* ]] && [[ "$value" =~ ^([-@:+!|]+)(.*)$ ]]; then
+        echo "${section}_${var}_prefix+=${BASH_REMATCH[1]}"
+        value="${BASH_REMATCH[2]}"
+      fi
+
       echo -n "${section}_${var}+="
 
       # Unescape; $ is doubled first so that make passes it through to the shell

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <rect width="1280" height="640" fill="#03132f"/>
+  <g transform="translate(-27,16) scale(0.62)">
+    <g fill="none" stroke="#fff2d9" stroke-width="39" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M172 358 L284 470 L172 582"/>
+      <path d="M360 548 H507"/>
+      <path d="M548 491 H619 V365 Q619 334 650 334 H782"/>
+      <path d="M548 491 H782"/>
+      <path d="M548 491 H619 V617 Q619 648 650 648 H782"/>
+    </g>
+    <circle cx="820" cy="334" r="59" fill="#fff2d9"/>
+    <circle cx="820" cy="491" r="59" fill="#ff9f0a"/>
+    <circle cx="820" cy="648" r="59" fill="#fff2d9"/>
+  </g>
+  <text x="590" y="268" font-family="Inter Display" font-weight="700" font-size="124" fill="#fff2d9">shystemd</text>
+  <text x="594" y="336" font-family="Inter" font-weight="500" font-size="36" fill="#ff9f0a">systemctl and journalctl where</text>
+  <text x="594" y="382" font-family="Inter" font-weight="500" font-size="36" fill="#ff9f0a">systemd isn&#8217;t PID 1</text>
+  <text x="594" y="452" font-family="DejaVu Sans Mono" font-size="27" fill="#9fb0c8">containers · CI · sandboxes</text>
+</svg>

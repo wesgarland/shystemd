@@ -43,7 +43,7 @@ egrep \
   | sed \
       -e "s/#[^'\"]*$//" \
       -e 's/ *$//' \
-  | while read line
+  | while read -r line
     do
       [ "$line" ] || continue
 
@@ -63,15 +63,16 @@ egrep \
     
       echo -n "${section}_${var}+="
 
-      # Unescape 
-      echo "${value}" \
+      # Unescape; $ is doubled first so that make passes it through to the shell
+      printf "%s\n" "${value}" \
         | sed \
+          -e 's/\$/$$/g' \
           -e 's/%I/$(unit_instance)/g' \
           -e 's/%i/$(unescape $(unit_instance))/g' \
           -e 's/%N/$(unit_fullname)/g' \
-          -e 's/%n/$(unsecape $(unit_fullname)/g' \
+          -e 's/%n/$(unescape $(unit_fullname))/g' \
           -e 's/%P/$(unit_prefix)/g' \
-          -e 's/%p/$(unsecape $(unit_prefix)/g' \
+          -e 's/%p/$(unescape $(unit_prefix))/g' \
           -e 's;%f;/$(unescape $(if $(unit_instance),$(unit_instance),$(unit_prefix)));g' \
           -e 's/%u/$(shell whoami)/g' \
           -e 's/%b/$(shell uuidgen)/g' \

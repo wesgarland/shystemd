@@ -1,8 +1,20 @@
-# Shystemd
- 
-Welcome to Shystemd, a lightweight partial replacement for `systemctl` and `journalctl` written largely in GNU Bash and GNU Make, heavily leveraging the `daemon` program by raf *<raf@raf.org>*.
+<img src="doc/shystemd-icon.svg" alt="Shystemd" width="128" align="right">
 
-Copyright (c) 2022 Kings Distributed Systems.
+# Shystemd
+
+Shystemd is a lightweight partial replacement for `systemctl` and `journalctl`, written largely in GNU
+Bash and GNU Make, and built on the `daemon` program by raf *<raf@raf.org>*. It runs ordinary systemd
+unit files on systems where systemd is not PID 1: containers, CI jobs, sandboxes, chroots, and
+directories of their own.
+
+If you have seen this message, shystemd is for you:
+
+```
+System has not been booted with systemd as init system (PID 1). Can't operate.
+Failed to connect to bus: Host is down
+```
+
+Copyright (c) 2022-2026 Distributive Corp. (formerly Kings Distributed Systems).
 Released under the terms of the MIT License.
 
 ## Getting Started, the tldr; version
@@ -14,28 +26,77 @@ sudo ./install.sh
 sudo systemctl daemon-reload
 sudo systemctl start myservice
 ```
-**Note:** the installer will not make symlinks to overwrite "real" systemd resources. To run shystemd alongside systemd, you will have to use `shystemctl` and `jhournalctl`.
+**Note:** the installer will not make symlinks to overwrite "real" systemd resources. To run shystemd
+alongside systemd, use `shystemctl` and `jhournalctl`.
 
-**Warning:** *this is early alpha software and loaded with bugs. It needs root access to your system. It can break things. You have been warned. If you don't understand this warning, please ask your system administrator for help.*
+**Warning:** *this is alpha software. It needs root access to install system-wide. It can break things.
+If you don't understand this warning, please ask your system administrator for help.*
 
 ## Rationale
-At Kings Distributed Systems, we use systemd to manage many processes on our servers, and our systemd unit files are machine-generated from another set of config files. We wanted to be able to test our platform in a variety production-like environments, and full testing would include start/stop operation via `systemctl`. Our test environments include:
+At Distributive, we use systemd to manage many processes on our servers, and our systemd unit files
+are machine-generated from another set of config files. We wanted to test our platform in a variety
+of production-like environments, and full testing includes start/stop operation via `systemctl`. Our
+test environments include:
  - Docker containers, especially in GitLab CI
  - directories on the local filesystem where we set an alternate root via environment variables
  - chroot jails on developer machines
+ - Claude containers: the sandboxes Claude (claude.ai, Claude Code) runs commands in, where systemd
+   is installed but is not PID 1
+
+## Use cases
+- **AI agent sandboxes.** Claude containers, and most other coding-agent and devcontainer
+  environments, are containers without a running systemd. With shystemd an agent can install a
+  package, start its services with `systemctl` exactly as the documentation says, and read their
+  logs with `journalctl`.
+- **Testing packages and installers in CI.** A `.deb` or `.rpm` whose maintainer scripts call
+  `systemctl daemon-reload` and `systemctl start` can be installed and exercised in a plain Docker
+  CI job, without a privileged container or systemd-in-Docker tricks.
+- **Many copies of a stack on one machine.** With `SHYSTEMD_PREFIX`, every test run gets its own
+  tree of units, pid files and logs, so several independent copies of a multi-service system can run
+  side by side as an ordinary user, and be destroyed with one command.
+- **Running Linux unit files on macOS.** The same unit files a server uses can start services on a
+  developer's Mac.
+- **WSL and other systems without systemd.** WSL distributions with systemd turned off, minimal
+  container images, and chroots can use the unit files that ship with software.
+
+## Compared with docker-systemctl-replacement
+[docker-systemctl-replacement](https://github.com/gdraheim/docker-systemctl-replacement) is the
+best-known tool for the same problem: a single Python 3 script, EUPL-licensed. Choose by what you
+need:
+
+- **Commands and directives:** it covers more of both, including `status`, `is-active`, `cat`,
+  `kill`, `mask`, `list-unit-files`, `ExecStartPre`, `ExecStop`, `EnvironmentFile` and timeouts.
+  Shystemd covers the commands an installer or test harness uses: start, stop, restart,
+  daemon-reload and list-units.
+- **Logs:** its `journalctl3.py` shows one unit's log (`-u`, `-f`, `-n`). Shystemd's `jhournalctl`
+  merges several units' logs by time and supports `--since`, `--until` and `--grep`.
+- **Dependencies:** it starts units one after another, ordered by `After=`. Shystemd turns `After=`
+  and `WantedBy=` into a make dependency graph and starts independent units in parallel.
+- **PID 1:** it can be a container's init, starting enabled services and reaping zombies.
+  Shystemd cannot.
+- **CI where production runs systemd:** shystemd was built for this. Each test run can install
+  its own tree with `SHYSTEMD_PREFIX`, so several copies of a stack run side by side as an
+  ordinary user; settings are injected from the environment without editing the production unit
+  files; units are supervised and restarted by `daemon`, and their output kept in per-unit logs
+  that CI can save as artifacts; and it needs only bash, make and `daemon`, not Python, in the
+  image.
 
 ## Installing
-Clone the repository, and `sudo shystemd/install.sh`. If your environment does not have a copy of systemd installed, symlinks will be made for `systemctl` and `journalctl`.  The installer writes in the usual LSB locations (`/bin`, `/etc`, `/usr/lib/` etc) by default, except on macOS where it installs into `/usr/local`.
+Clone the repository, and `sudo shystemd/install.sh`. If your environment does not have a copy of
+systemd installed, symlinks will be made for `systemctl` and `journalctl`. The installer writes in
+the usual LSB locations (`/bin`, `/etc`, `/usr/lib` etc) by default, except on macOS where it
+installs into `/usr/local`.
 
-The installer will not overwrite an existing systemd configuration. You can specify an alternate root via the SHYSTEMD_PREFIX environment variable.
+The installer will not overwrite an existing systemd configuration. You can specify an alternate
+root via the `SHYSTEMD_PREFIX` environment variable.
 
-### Prerequisties
+### Prerequisites
 - UNIX-like Operating System
 - Bash 3.2 or better
 - GNU Make 3.81 or better
 - daemon 0.6 or better
 	- Ubuntu: `sudo apt-get install daemon`
-	- Mac Homebrew: `sudo brew install daemon` 
+	- Mac Homebrew: `brew install daemon`
 	- Source Code: https://github.com/raforg/daemon
 - typical OS utilities, usually part of default install on macOS, Ubuntu, etc
 	- pkill (procps package)
@@ -45,71 +106,168 @@ The installer will not overwrite an existing systemd configuration. You can spec
 	- date
 	- etc
 
-#### Extras for Jhournalctl
+#### Extras for jhournalctl
 - working C compiler
 
+## Examples
+
+A system-wide install in a container whose `systemctl` is systemd's (Debian and Ubuntu). Move
+systemd's commands aside so that shystemd's take their place, and so that upgrading systemd does not
+put them back:
+```bash
+sudo apt-get install -y daemon make gcc procps
+git clone https://github.com/wesgarland/shystemd
+sudo dpkg-divert --rename --add /usr/bin/systemctl
+sudo dpkg-divert --rename --add /usr/bin/journalctl
+cd shystemd && sudo ./install.sh
+```
+
+A unit file, `/etc/systemd/system/hello.service`:
+```ini
+[Unit]
+Description=Hello, world
+
+[Service]
+Type=simple
+User=nobody
+WorkingDirectory=/tmp
+Environment=TZ=UTC
+ExecStart=/bin/sh -c 'while true; do date; sleep 5; done'
+Restart=always
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Run it and read its output:
+```bash
+sudo systemctl daemon-reload
+sudo systemctl start hello
+systemctl list-units
+journalctl -u hello -n 20
+journalctl -u hello -f
+sudo systemctl restart hello
+sudo systemctl stop hello
+```
+
+A private install in a directory, as an ordinary user, the way a test harness uses it:
+```bash
+export SHYSTEMD_PREFIX=$HOME/test-root
+./install.sh
+mkdir -p $SHYSTEMD_PREFIX/etc/systemd/system
+cp hello.service $SHYSTEMD_PREFIX/etc/systemd/system/
+$SHYSTEMD_PREFIX/bin/shystemctl daemon-reload
+$SHYSTEMD_PREFIX/bin/shystemctl start hello
+$SHYSTEMD_PREFIX/bin/shystemctl show-config hello   # what shystemd will run
+$SHYSTEMD_PREFIX/bin/shystemctl destroy             # kill everything this install started
+```
+
+Settings can be added to every unit from the environment, without editing the unit files (see
+Environment Variables):
+```bash
+Service_Environment="TZ=America/Toronto" systemctl start hello
+```
+
 ## Status
-This product is lightly tested and should not be used for production work, or on any machine which contains critical information. There are semantic differences between `shystemctl` and `systemctl`, however they relatively minimal.
+This product is lightly tested and should not be used for production work, or on any machine which
+contains critical information. There are semantic differences between `shystemctl` and `systemctl`,
+however they are relatively minor.
 
 ### Supported
-- System services  (/etc/systemd/system/*.service)
-- Most systemctl commands
-- Most journalctl commands and options
+- System services (`/etc/systemd/system/*.service`)
+- The systemctl commands below
+- The common journalctl options below
 
 ### Not Supported
 - SVR4-style init.d (coming?)
-- User Login services (/etc/systemd/user)
-- socket
+- User Login services (`/etc/systemd/user`)
+- socket, timer, path and mount units
 - dbus messaging
 
 ### Major Semantic Differences
-- Unit patterns in `systemctl` are resolved against units loaded memory; `shystemctl` patterns are resolved against unit files on the disk.
-- `systemctl` uses a graphical authentication frontend to ask for passwords; `shystemctl` uses `sudo`
-- `PrivateTmp` support in `shystemd` doesn't really work as expected; it just makes and cleans up an extra `$TMPDIR`.
-- `systemctl` can send logs to syslog and the journal; `shystemctl` can only send to one or the other
+- Unit patterns in `systemctl` are resolved against units loaded in memory; `shystemctl` patterns
+  are resolved against unit files on the disk.
+- `systemctl` uses a graphical authentication frontend to ask for passwords; `shystemctl` uses `sudo`.
+- `PrivateTmp` support in `shystemd` doesn't really work as expected; it just makes and cleans up an
+  extra `$TMPDIR`.
+- `systemctl` can send logs to syslog and the journal; `shystemctl` can only send to one or the
+  other.
+- `enable` and `disable` are accepted and do nothing: there is no boot to start units at.
+- `$VAR` and `${VAR}` in `ExecStart` are not expanded from `Environment=`: unit files are read by
+  GNU Make, which expands them itself (usually to nothing). Put commands that need the environment
+  in a script; the script sees `Environment=` as usual.
 
 ### shystemctl commands
 Command                | Description
 |:---------------------|:-------------
 daemon-reload          | Parse the unit files so that they can be used by other commands.
-stop PATTERN...        | Stop (deactivate) one or more units specified on the command line.
 start PATTERN...       | Start (activate) one or more units specified on the command line.
-restart PATTERN...     | Stop and then start one or more units specified on the command line. If the units are not running yet, they will be started.
-show-config PATTERN... | *extension* - dump configuration information to console
+stop PATTERN...        | Stop (deactivate) one or more units specified on the command line.
+restart PATTERN...     | Stop and then start one or more units. Units not running yet are started.
+list-units [PATTERN]   | List the units shystemd can manage.
+enable, disable        | Accepted for compatibility; they do nothing.
+show-config PATTERN... | *extension* - dump configuration information to console.
+destroy                | *extension* - kill every process this install started; for cleaning up test environments.
+help                   | List the available commands.
 
-### Unit File Variables and Concepts
-- WantedBy and After dependencies are supported and can be resolved in parallel
+### jhournalctl options
+Option                       | Description
+|:---------------------------|:-------------
+-u, --unit=UNIT              | Show logs from the specified unit; may be repeated
+-f, --follow                 | Follow the journal
+-n, --lines=N                | Number of journal entries to show
+-S, --since=DATE             | Show entries not older than the specified date
+-U, --until=DATE             | Show entries not newer than the specified date
+-g, --grep=PATTERN           | Show entries matching PATTERN
+-e, --pager-end              | Jump to the end in the pager
+--no-pager                   | Do not pipe output into a pager
+-q, --quiet                  | Suppress informational messages
+
+### Unit files
+- `WantedBy` and `After` dependencies are supported and can be resolved in parallel
 - pattern (template) units are supported
 - %-based specifiers are supported
-- [Unit] variables:
-	- ConditionPathExists (including `!`)
-	- After
-	- Description
-- [System] variables:
-	- User
-	- Group
-	- Type
-	- WorkingDirectory
-	- KillSignal (need newer daemon with --signal for full support)
-	- StandardError
-	- StandardOutput
-	- PIDFile
-	- Type (forking, oneshot, simple)
-	- Restart
-	- WorkingDirectory
-	- Environment
-	- EnvironmentFile
-	- PrivateTmp (not really)
-	- StartLimitBurst
-	- StartLimitIntervalSec
-	- ExecStart
 
-### jhournalctl commands
-- None yet
+### Supported directives
+
+Section     | Directive               | Notes
+|:----------|:------------------------|:------
+[Unit]      | Description             |
+[Unit]      | After                   |
+[Unit]      | ConditionPathExists     | including `!`
+[Unit]      | StartLimitIntervalSec   | delay between restarts
+[Service]   | Type                    | `simple`, `forking`, `oneshot`
+[Service]   | ExecStart               |
+[Service]   | User                    |
+[Service]   | Group                   |
+[Service]   | WorkingDirectory        |
+[Service]   | Environment             | may be repeated
+[Service]   | PIDFile                 | for `Type=forking`
+[Service]   | Restart                 | `always`; `on-failure` is treated as `always`
+[Service]   | RemainAfterExit         |
+[Service]   | StartLimitBurst         |
+[Service]   | StartLimitInterval      | older name for `StartLimitIntervalSec`
+[Service]   | KillSignal              | needs a `daemon` with `--signal` for full support
+[Service]   | StandardOutput          | `journal` or `syslog`
+[Service]   | StandardError           | `journal` or `syslog`
+[Service]   | PrivateTmp              | partial; see above
+[Install]   | WantedBy                |
+
+Other directives are read and ignored.
 
 ## Environment Variables
 
-Shystemd uses GNU Make variables, which inherit from the environment, to represent variables in unit files. These variables are proceeded by their section labels and an underscore, so for example, the PIDFile variable in the [Service] section becomes `$Service_PIDFile`. Shystemctl is careful to not override any variables from the environment with defaults, so as long as those variables aren't overridden by the unit definition (or template), they will have the same effect as though they were actually part of the file. Similar, variables which can be specified multiple times meaningfully (eg. Environment) will be added to, with the first value coming from the environment.  What this means is that arbitrary extra settings can be injected from the environment without modifying the unit files; this is expected to be useful for CI systems.
+Shystemd uses GNU Make variables, which inherit from the environment, to represent variables in unit
+files. These variables are preceded by their section labels and an underscore, so for example, the
+PIDFile variable in the [Service] section becomes `$Service_PIDFile`. Shystemctl is careful to not
+override any variables from the environment with defaults, so as long as those variables aren't
+overridden by the unit definition (or template), they will have the same effect as though they were
+actually part of the file. Similarly, variables which can be specified multiple times meaningfully
+(eg. Environment) will be added to, with the first value coming from the environment. What this
+means is that arbitrary extra settings can be injected from the environment without modifying the
+unit files; this is expected to be useful for CI systems.
 
 | Variable (install.sh)       | Details
 |:----------------------------|---------------------------------------
@@ -120,10 +278,10 @@ Shystemd uses GNU Make variables, which inherit from the environment, to represe
 | make                        | Location of GNU Make 3.81 or higher
 | SYSTEMD_CONF_ROOT           | Where systemd units are located, default=`${SHYSTEMD_PREFIX}/etc/system`
 | SHYSTEMD_SCRATCH_DIR        | Location to write pid files, semaphores, etc
-| SHYSTEMD_NO_PARALLELISM     | Disable start/stopping units parallel
-| SHYSTEMD_PARALLELISM        | Limit # of units to start/start in parallel, default=10
+| SHYSTEMD_NO_PARALLELISM     | Disable starting/stopping units in parallel
+| SHYSTEMD_PARALLELISM        | Limit # of units to start/stop in parallel, default=10
 | SHYSTEMD_DEBUG              | Enable debug mode, eg show make rules as they are run
 | SHYSTEMD_DRY_RUN            | Try (!!) not to do anything with side effects, print those commands instead
 | SHYSTEMD_NO_SUDO            | Don't try to sudo when shystemd needs more permissions
-| DISABLE_JHOURNALD	      | Don't use jhournald, write stdout/stderr directly to logs w/o timestamps etc
-| JHOURNALD_LOG_DIR	      | Directory where logs and/or journals are stored
+| DISABLE_JHOURNALD           | Don't use jhournald, write stdout/stderr directly to logs w/o timestamps etc
+| JHOURNALD_LOG_DIR           | Directory where logs and/or journals are stored

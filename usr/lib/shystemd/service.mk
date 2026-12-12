@@ -236,7 +236,7 @@ ifeq ($(strip $(Service_ExecReload)),)
 else
 	@[ "$(word 1,$(active-state))" = active ] \
 	  || { echo "Failed to reload $(unit).service: $(unit).service is not active." >&2; exit 1; }
-	$(exportEnvironment) export MAINPID=$(main-pid); $(sudoUser) $(Service_ExecReload)
+	$(exportEnvironment) export MAINPID=$(main-pid); $(sudoUser) $(Service_ExecReload) $(ignore-reload-failure)
 endif
 
 ###############################################################################
@@ -318,6 +318,22 @@ endif
 # with SIGHUP at its default, which shell scripts need in order to trap it. GNU env can restore it.
 defaultSignals := $(shell env --default-signal=HUP true 2>/dev/null && echo env --default-signal=HUP)
 
+# Of the Exec*= command prefixes, shystemd supports - (a failing command counts as success)
+unsupported-prefixes = $(strip $(foreach c,@ : + ! |,$(findstring $(c),$(Service_ExecStart_prefix) $(Service_ExecReload_prefix))))
+ifneq ($(unsupported-prefixes),)
+  start-deps := refuse-prefixes
+endif
+refuse-prefixes:
+	@echo "Failed to start $(unit).service: shystemd does not support the command prefix '$(unsupported-prefixes)'." >&2; exit 1
+ignore-reload-failure = $(if $(findstring -,$(Service_ExecReload_prefix)),|| true)
+
+# daemon exits 0 whatever its client does, so a oneshot command runs under a shell that records
+# its exit status, and start fails on a non-zero one unless the command has the - prefix
+exit-status-file = $(scratchDir)/$(unit).status
+ifeq ($(Service_Type),oneshot)
+  record-exit-status = /bin/sh -c '"$$@"; echo $$? > $(exit-status-file)' sh
+endif
+
 # A masked unit cannot be started, not even as another unit's dependency
 ifneq ($(masked),)
   start-deps := refuse-masked
@@ -327,7 +343,14 @@ refuse-masked:
 
 start: $(start-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Starting unit $(unit)
-	$(exportEnvironment) $(launch) -- $(defaultSignals) $(Service_ExecStart)
+	@rm -f $(exit-status-file)
+	$(exportEnvironment) $(launch) -- $(record-exit-status) $(defaultSignals) $(Service_ExecStart)
+ifeq ($(Service_Type),oneshot)
+ifeq ($(findstring -,$(Service_ExecStart_prefix)),)
+	@status=`cat $(exit-status-file) 2>/dev/null`; [ "$${status:-0}" = 0 ] \
+	  || { echo "Job for $(unit).service failed because the control process exited with error code $$status." >&2; exit 1; }
+endif
+endif
 ifeq ($(Service_RemainAfterExit),yes)
 	$(touch) $(scratchDir)/$(unit).ran
 endif

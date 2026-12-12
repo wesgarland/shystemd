@@ -213,8 +213,12 @@ environment-files:
 # and instance which monitors jhournald if this service is configured ot used the journal.
 #
 # ExecStart's $VAR and ${VAR} are expanded by the shell running this rule, with the unit's
-# Environment= exported first so that they take the unit's values, as systemd does.
+# Environment= and EnvironmentFile= exported first so that they take the unit's values, as
+# systemd does.
 exportEnvironment = $(if $(Service_Environment),export $(foreach assignment,$(Service_Environment),'$(assignment)');)
+ifdef Service_EnvironmentFile
+  exportEnvironment += $(shell "$(SHYSTEMD_LIB_DIR)"/environment-file --export $(Service_EnvironmentFile) 2>/dev/null)
+endif
 
 start: $(start-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Starting unit $(unit)

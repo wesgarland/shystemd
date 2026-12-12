@@ -3,7 +3,8 @@
 # @file         environment-file
 #
 #               Read the files named by a unit's EnvironmentFile= settings and print
-#               them as daemon -e arguments, quoted for the shell. A file name with a
+#               them as daemon -e arguments, quoted for the shell; with --export, as a
+#               shell export command instead. A file name with a
 #               leading - is optional: a missing one is skipped. A missing required
 #               file makes this program fail.
 #
@@ -11,7 +12,7 @@
 #               starting with # or ; are ignored; a value in single or double quotes
 #               has them removed; a line ending in \ continues on the next line.
 #
-#               Usage: environment-file [-]filename ...
+#               Usage: environment-file [--export] [-]filename ...
 #
 # @author       Wes Garland, wes@distributive.network
 # @date         Dec 2026
@@ -22,7 +23,14 @@ shellQuote()
   printf "'%s'" "${1//\'/\'\\\'\'}"
 }
 
+export=""
+if [ "$1" = "--export" ]; then
+  export=1
+  shift
+fi
+
 status=0
+assignments=()
 for filename in "$@"
 do
   optional=""
@@ -62,8 +70,16 @@ do
       value="${BASH_REMATCH[1]}"
     fi
 
-    printf -- '-e %s ' "$(shellQuote "$key=$value")"
+    assignments+=("$(shellQuote "$key=$value")")
     line=""
   done < "$filename"
 done
+if [ "$export" ]; then
+  [ ${#assignments[@]} = 0 ] || echo "export ${assignments[*]};"
+else
+  for assignment in "${assignments[@]}"
+  do
+    printf -- '-e %s ' "$assignment"
+  done
+fi
 exit $status

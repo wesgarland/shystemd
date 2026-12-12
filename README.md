@@ -64,10 +64,10 @@ test environments include:
 best-known tool for the same problem: a single Python 3 script, EUPL-licensed. Choose by what you
 need:
 
-- **Commands and directives:** it covers more of both, including `mask`, `show`, `reload`,
-  `ExecStartPre`, `ExecStop` and timeouts. Shystemd covers the commands installers, test harnesses
-  and people checking on a service use: start, stop, restart, status, kill, is-active, cat and
-  the unit listings.
+- **Commands and directives:** it covers more directives, including `ExecStartPre`, `ExecStop`
+  and timeouts. Both cover the service commands installers, scripts and people checking on a
+  service use: start, stop, restart, reload, status, show, kill, mask, is-active, cat and the
+  unit listings.
 - **Logs:** its `journalctl3.py` shows one unit's log (`-u`, `-f`, `-n`). Shystemd's `jhournalctl`
   merges several units' logs by time and supports `--since`, `--until` and `--grep`.
 - **Dependencies:** it starts units one after another, ordered by `After=`. Shystemd turns `After=`
@@ -208,9 +208,11 @@ however they are relatively minor.
   extra `$TMPDIR`.
 - `systemctl` can send logs to syslog and the journal; `shystemctl` can only send to one or the
   other.
-- `enable` and `disable` are accepted and do nothing: there is no boot to start units at.
-  `is-enabled` and `list-unit-files` report a unit with an `[Install]` section as enabled and one
-  without as static.
+- `enable`, `disable` and `reenable` do nothing but act on `--now`: there is no boot to start
+  units at. `is-enabled` and `list-unit-files` report a unit with an `[Install]` section as enabled,
+  one without as static. `reset-failed` does nothing: shystemd keeps no failed state.
+- Shystemd keeps units in one directory, so `mask` moves the unit file aside to
+  `<unit>.service.masked` before linking the name to `/dev/null`; `unmask` moves it back.
 - Units start with `SIGHUP` at its default disposition only where `env` is GNU coreutils 8.31 or
   later; elsewhere (macOS) they inherit `daemon`'s ignored `SIGHUP`, which shell scripts cannot
   trap.
@@ -225,19 +227,28 @@ daemon-reload          | Parse the unit files so that they can be used by other 
 start PATTERN...       | Start (activate) one or more units specified on the command line.
 stop PATTERN...        | Stop (deactivate) one or more units specified on the command line.
 restart PATTERN...     | Stop and then start one or more units. Units not running yet are started.
+try-restart PATTERN... | Restart the units that are running; leave the others alone.
+reload PATTERN...      | Run each unit's `ExecReload=`, with `$MAINPID` set.
+reload-or-restart PATTERN... | Reload the units that have `ExecReload=`; restart (or start) the others.
+try-reload-or-restart PATTERN... | `reload-or-restart`, for the units that are running.
+show [-p NAME] [--value] PATTERN... | Print unit properties as `Key=Value` lines; `-P NAME` is `--value -p NAME`.
+mask [--now] PATTERN... | Make units impossible to start; `--now` also stops them.
+unmask PATTERN...      | Undo `mask`.
 status PATTERN...      | Show each unit's state, main process and last 10 log lines; exits 3 if any is not active.
-is-active PATTERN...   | Print `active` or `inactive` for each unit; exits 3 if any is not active.
+is-active PATTERN...   | Print `active` or `inactive` for each unit (nothing with `-q`); exits 3 if any is not active.
 kill [-s SIGNAL] PATTERN... | Send a signal (default `TERM`) to each unit's processes.
 cat PATTERN...         | Show the unit files.
 list-units [PATTERN]   | List the units shystemd can manage, with their state.
 list-unit-files [PATTERN] | List the unit files, and whether each is enabled.
-is-enabled PATTERN...  | Print `enabled` or `static` for each unit.
-enable, disable        | Accepted for compatibility; they do nothing.
+is-enabled PATTERN...  | Print `enabled`, `static` or `masked` for each unit (nothing with `-q`); fails if any is masked.
+enable, disable, reenable [--now] | Do nothing; with `--now`, start, stop or try-restart the units.
+reset-failed           | Accepted for compatibility; it does nothing.
 show-config PATTERN... | *extension* - dump configuration information to console.
 destroy                | *extension* - kill every process this install started; for cleaning up test environments.
 help                   | List the available commands.
 
-Options may come before or after the command, as with `systemctl`. `shystemctl` exits with the
+Options may come before or after the command, as with `systemctl`. `--type=service` is accepted;
+any other type is refused. `shystemctl` exits with the
 command's status, so a failed `start` or `stop` fails the caller.
 
 ### jhournalctl options
@@ -273,6 +284,7 @@ Section     | Directive               | Notes
 [Service]   | WorkingDirectory        |
 [Service]   | Environment             | may be repeated
 [Service]   | EnvironmentFile         | may be repeated; a leading `-` makes the file optional
+[Service]   | ExecReload              | used by `reload`; `$MAINPID` is the main process
 [Service]   | PIDFile                 | for `Type=forking`
 [Service]   | Restart                 | `always`; `on-failure` is treated as `always`
 [Service]   | RemainAfterExit         |
@@ -282,6 +294,8 @@ Section     | Directive               | Notes
 [Service]   | StandardOutput          | `journal` or `syslog`
 [Service]   | StandardError           | `journal` or `syslog`
 [Service]   | PrivateTmp              | partial; see above
+[Service]   | UMask                   |
+[Service]   | RootDirectory           | needs root
 [Install]   | WantedBy                |
 
 Other directives are read and ignored.

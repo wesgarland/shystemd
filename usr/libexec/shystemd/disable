@@ -1,6 +1,7 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       disable
-#             stub
+#             there is no boot to start units at, so disable does nothing; with --now it
+#             stops the units
 # @author     Wes Garland, wes@kingsds.network
 # @date       May 2022
 #
@@ -9,8 +10,7 @@
 
 disable()
 {
-  # we don't care about reboot behaviour
-  echo "$1" >/dev/null
+  [ ! "${SHYSTEMD_NOW}" ] || unitMake "$1" stop
 }
 
 forEachUnit disable

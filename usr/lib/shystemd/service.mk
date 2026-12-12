@@ -87,6 +87,12 @@ endif
 
 # Basic Parameters to start / monitor services
 launch = $(daemon) -D$(Service_WorkingDirectory)
+ifdef Service_UMask
+  launch += --umask=$(Service_UMask)
+endif
+ifdef Service_RootDirectory
+  launch += --chroot=$(Service_RootDirectory)
+endif
 launch += $(foreach assignment, $(Service_Environment),-e "$(assignment)")
 ifdef Service_EnvironmentFile
   start-deps += environment-files
@@ -143,18 +149,27 @@ endif
 ###############################################################################
 # Unit state, as systemd's ACTIVE and SUB: active running, active exited (RemainAfterExit=yes
 # after the unit ran) or inactive dead. ps works on any user's process, so no sudo is needed.
-main-pid = $(shell [ -f $(pidfile) ] && pgrep -P `head -1 $(pidfile)` 2>/dev/null | head -1)
+ifeq ($(Service_Type),forking)
+  main-pid = $(shell head -1 $(Service_PIDFile) 2>/dev/null)
+else
+  main-pid = $(shell [ -f $(pidfile) ] && pgrep -P `head -1 $(pidfile)` 2>/dev/null | head -1)
+endif
 active-state = $(shell \
   if [ -f $(pidfile) ] && ps -p `head -1 $(pidfile)` >/dev/null 2>&1; then echo active running; \
   elif [ -f $(scratchDir)/$(unit).ran ]; then echo active exited; \
   else echo inactive dead; fi)
 
+# A masked unit's file is a link to /dev/null (shystemctl mask)
+unit-file = $(SYSTEMD_CONF_ROOT)/system/$(unit_prefix).service
+masked = $(shell [ "`readlink $(unit-file)`" = /dev/null ] && echo masked)
+load-state = $(if $(masked),masked,loaded)
+
 # Units with an [Install] section are enabled; enable and disable do nothing in shystemd
-enabled-state = $(if $(Install_WantedBy),enabled,static)
+enabled-state = $(if $(masked),masked,$(if $(Install_WantedBy),enabled,static))
 
 # Display unit status
 status:
-	@printf "%s\tloaded\t%s\t%s\t%s\n" "$(unit)" $(active-state) "$(Unit_Description)"
+	@printf "%s\t%s\t%s\t%s\t%s\n" "$(unit)" $(load-state) $(active-state) "$(Unit_Description)"
 
 show-active-state:
 	@echo $(active-state)
@@ -163,8 +178,13 @@ show-enabled-state:
 	@echo $(enabled-state)
 
 show-status:
+ifneq ($(masked),)
+	@echo "* $(unit).service"
+	@echo "     Loaded: masked (Reason: Unit $(unit).service is masked.)"
+else
 	@echo "* $(unit).service - $(Unit_Description)"
-	@echo "     Loaded: loaded ($(SYSTEMD_CONF_ROOT)/system/$(unit_prefix).service; $(enabled-state))"
+	@echo "     Loaded: loaded ($(unit-file); $(enabled-state))"
+endif
 	@echo "     Active: $(word 1,$(active-state)) ($(word 2,$(active-state)))"
 	@[ ! "$(main-pid)" ] || echo "   Main PID: $(main-pid)"
 
@@ -178,6 +198,45 @@ ifeq ($(Service_Type),forking)
 else
 	@[ -f $(pidfile) ] && $(sudoUser) pkill -$(signal) -P `head -1 $(pidfile)` \
 	  || { echo "Failed to kill unit $(unit).service: no process" >&2; exit 1; }
+endif
+
+###############################################################################
+# Unit properties, as systemctl show prints them. $(info) prints values without a shell, so
+# quotes in them need no escaping.
+show-properties:
+	$(info Id=$(unit).service)
+	$(info Description=$(Unit_Description))
+	$(info LoadState=$(load-state))
+	$(info ActiveState=$(word 1,$(active-state)))
+	$(info SubState=$(word 2,$(active-state)))
+	$(info UnitFileState=$(enabled-state))
+	$(info FragmentPath=$(unit-file))
+	$(info MainPID=$(if $(main-pid),$(main-pid),0))
+	$(info Type=$(Service_Type))
+	$(info User=$(Service_User))
+	$(info Group=$(Service_Group))
+	$(info WorkingDirectory=$(Service_WorkingDirectory))
+	$(info Environment=$(Service_Environment))
+	$(info EnvironmentFiles=$(Service_EnvironmentFile))
+	$(info ExecStart=$(Service_ExecStart))
+	$(info ExecReload=$(Service_ExecReload))
+	$(info Restart=$(if $(Service_Restart),$(Service_Restart),no))
+	$(info RemainAfterExit=$(if $(filter yes,$(Service_RemainAfterExit)),yes,no))
+	$(info PIDFile=$(Service_PIDFile))
+	$(info KillSignal=$(Service_KillSignal))
+	$(info After=$(Unit_After))
+	$(info WantedBy=$(Install_WantedBy))
+	@:
+
+###############################################################################
+# Reload a unit with its ExecReload=, which can use $MAINPID as under systemd
+reload:
+ifeq ($(strip $(Service_ExecReload)),)
+	@echo "Failed to reload $(unit).service: Job type reload is not applicable for unit $(unit).service." >&2; exit 2
+else
+	@[ "$(word 1,$(active-state))" = active ] \
+	  || { echo "Failed to reload $(unit).service: $(unit).service is not active." >&2; exit 1; }
+	$(exportEnvironment) export MAINPID=$(main-pid); $(sudoUser) $(Service_ExecReload)
 endif
 
 ###############################################################################
@@ -258,6 +317,13 @@ endif
 # daemon ignores SIGHUP while it detaches, and units would inherit that; under systemd they start
 # with SIGHUP at its default, which shell scripts need in order to trap it. GNU env can restore it.
 defaultSignals := $(shell env --default-signal=HUP true 2>/dev/null && echo env --default-signal=HUP)
+
+# A masked unit cannot be started, not even as another unit's dependency
+ifneq ($(masked),)
+  start-deps := refuse-masked
+endif
+refuse-masked:
+	@echo "Failed to start $(unit).service: Unit $(unit).service is masked." >&2; exit 1
 
 start: $(start-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Starting unit $(unit)

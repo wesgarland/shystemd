@@ -10,7 +10,7 @@
 
 stop()
 {
-  $make unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk stop
+  unitMake "$1" stop
 }
 
 forEachUnit stop

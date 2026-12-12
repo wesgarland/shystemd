@@ -16,7 +16,7 @@ isActive()
 {
   local state=`$make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-active-state`
 
-  echo "${state%% *}"
+  [ "${SHYSTEMD_QUIET}" ] || echo "${state%% *}"
   [ "${state%% *}" = "active" ] || echo "$1" >> "$inactive"
 }
 

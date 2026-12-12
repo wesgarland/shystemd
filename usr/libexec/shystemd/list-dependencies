@@ -14,16 +14,17 @@
 root="${units[0]:-multi-user.target}"
 case "$root" in *.*) ;; *) root="${root}.service";; esac
 
-# One line per unit: name, active state, WantedBy, Wants and Requires, After; tab-separated
-TAB="`printf '\t'`"
+# One line per unit: name|active state|WantedBy|Wants and Requires|After
 graph="`mktemp`"
 trap 'rm -f "$graph"' EXIT
 for unit in `units=(); matchingUnits`
 do
-  $make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties \
-  | awk -F= -v unit="${unit}.service" -v OFS="$TAB" '
-      { key = $1; sub(/^[^=]*=/, ""); value[key] = $0 }
-      END { print unit, value["ActiveState"], value["WantedBy"], value["Wants"] " " value["Requires"], value["After"] }'
+  props="`$make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties`"
+  property()
+  {
+    echo "$props" | sed -n "s/^$1=//p"
+  }
+  echo "${unit}.service|`property ActiveState`|`property WantedBy`|`property Wants` `property Requires`|`property After`"
 done > "$graph"
 
 # Names given in directives may leave off .service
@@ -35,22 +36,46 @@ qualify()
   done
 }
 
+# True when unit $1 is named in the list $2
+names()
+{
+  local name
+
+  for name in $2
+  do
+    [ "$name" = "$1" ] || [ "${name}.service" = "$1" ] && return 0
+  done
+  return 1
+}
+
 children()
 {
-  local unit="$1"
+  local unit="$1" name state wantedBy wants after
 
-  case "${SHYSTEMD_DEPENDENCY_DIRECTION}" in
-    after)
-      qualify `awk -F"$TAB" -v u="$unit" '$1 == u { print $5 }' "$graph"`
-      ;;
-    before)
-      awk -F"$TAB" -v u="$unit" '{ n = split($5, a, " "); for (i = 1; i <= n; i++) if (a[i] == u || a[i] ".service" == u) print $1 }' "$graph"
-      ;;
-    *)
-      qualify `awk -F"$TAB" -v u="$unit" '$1 == u { print $4 }' "$graph"`
-      awk -F"$TAB" -v u="$unit" '{ n = split($3, a, " "); for (i = 1; i <= n; i++) if (a[i] == u || a[i] ".service" == u) print $1 }' "$graph"
-      ;;
-  esac | sort -u
+  while IFS='|' read -r name state wantedBy wants after
+  do
+    case "${SHYSTEMD_DEPENDENCY_DIRECTION}" in
+      after)
+        [ "$name" != "$unit" ] || qualify $after
+        ;;
+      before)
+        ! names "$unit" "$after" || echo "$name"
+        ;;
+      *)
+        [ "$name" != "$unit" ] || qualify $wants
+        ! names "$unit" "$wantedBy" || echo "$name"
+        ;;
+    esac
+  done < "$graph" | sort -u
+}
+
+# Active state of unit $1
+activeState()
+{
+  grep -F "${1}|" "$graph" | while IFS='|' read -r name state rest
+  do
+    [ "$name" != "$1" ] || echo "$state"
+  done
 }
 
 # $1: unit, $2: prefix for its children's lines, $3: units on the path from the root
@@ -69,7 +94,7 @@ tree()
     else
       branch="├─"; next="│ "
     fi
-    state="`awk -F"$TAB" -v u="${kids[$i]}" '$1 == u { print $2 }' "$graph"`"
+    state="`activeState "${kids[$i]}"`"
     mark="○"; [ "$state" = active ] && mark="●"
     echo "${mark} ${prefix}${branch}${kids[$i]}"
     [[ " $path " == *" ${kids[$i]} "* ]] || tree "${kids[$i]}" "${prefix}${next}" "$path ${kids[$i]}"

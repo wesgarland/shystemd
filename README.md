@@ -98,6 +98,7 @@ show-config PATTERN... | *extension* - dump configuration information to console
 	- Restart
 	- WorkingDirectory
 	- Environment
+	- EnvironmentFile
 	- PrivateTmp (not really)
 	- StartLimitBurst
 	- StartLimitIntervalSec

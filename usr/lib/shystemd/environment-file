@@ -1,0 +1,69 @@
+#! /bin/bash
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file         environment-file
+#
+#               Read the files named by a unit's EnvironmentFile= settings and print
+#               them as daemon -e arguments, quoted for the shell. A file name with a
+#               leading - is optional: a missing one is skipped. A missing required
+#               file makes this program fail.
+#
+#               File format, as systemd's: KEY=VALUE lines; blank lines and lines
+#               starting with # or ; are ignored; a value in single or double quotes
+#               has them removed; a line ending in \ continues on the next line.
+#
+#               Usage: environment-file [-]filename ...
+#
+# @author       Wes Garland, wes@distributive.network
+# @date         Dec 2026
+#
+
+shellQuote()
+{
+  printf "'%s'" "${1//\'/\'\\\'\'}"
+}
+
+status=0
+for filename in "$@"
+do
+  optional=""
+  if [ "${filename:0:1}" = "-" ]; then
+    optional=1
+    filename="${filename:1}"
+  fi
+
+  if [ ! -r "$filename" ]; then
+    [ "$optional" ] && continue
+    echo "Failed to load environment file '$filename'" >&2
+    status=1
+    continue
+  fi
+
+  line=""
+  while IFS= read -r part || [ "$part" ]
+  do
+    if [ "${part: -1}" = "\\" ]; then
+      line+="${part:0:-1}"
+      continue
+    fi
+    line+="$part"
+    line="${line#"${line%%[![:space:]]*}"}"
+
+    if [ ! "$line" ] || [ "${line:0:1}" = "#" ] || [ "${line:0:1}" = ";" ] || [[ ! "$line" =~ = ]]; then
+      line=""
+      continue
+    fi
+
+    key="${line%%=*}"
+    key="${key%"${key##*[![:space:]]}"}"
+    value="${line#*=}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    if [[ "$value" =~ ^\"(.*)\"$ ]] || [[ "$value" =~ ^\'(.*)\'$ ]]; then
+      value="${BASH_REMATCH[1]}"
+    fi
+
+    printf -- '-e %s ' "$(shellQuote "$key=$value")"
+    line=""
+  done < "$filename"
+done
+exit $status

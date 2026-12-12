@@ -85,6 +85,10 @@ endif
 # Basic Parameters to start / monitor services
 launch = $(daemon) -D$(Service_WorkingDirectory)
 launch += $(foreach assignment, $(Service_Environment),-e "$(assignment)")
+ifdef Service_EnvironmentFile
+  start-deps += environment-files
+  launch += $(shell "$(SHYSTEMD_LIB_DIR)"/environment-file $(Service_EnvironmentFile) 2>/dev/null)
+endif
 ifeq ($(Service_Restart),always)
   launch += --respawn
   ifdef Service_StartLimitInterval
@@ -193,6 +197,11 @@ not-exists:
 	test -s $(strip $(have)) || echo "Can't start unit $(unit) due to presence of $(dontwant)" >&2
 	test -s $(strip $(have))
 endif #Unit_ConditionPathExists
+
+###############################################################################
+# Block starting if a required file in Service_EnvironmentFile is missing
+environment-files:
+	@"$(SHYSTEMD_LIB_DIR)"/environment-file $(Service_EnvironmentFile) > /dev/null
 
 ###############################################################################
 # Start a unit

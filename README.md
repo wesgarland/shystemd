@@ -64,9 +64,12 @@ test environments include:
 best-known tool for the same problem: a single Python 3 script, EUPL-licensed. Choose by what you
 need:
 
-- **Commands and directives:** it covers more directives, including timeouts and the finer
-  `Restart=` values. Both cover the service commands installers, scripts and people checking on a
-  service use, and the common `Exec*` directives.
+- **Commands and directives:** both cover the service commands installers, scripts and people
+  checking on a service use (start, stop, reload, status, show, mask, list-dependencies and the
+  like), drop-ins and the common `Exec*` directives. It also has `is-failed`, `preset`,
+  `get-default`/`set-default`, user units (`--user`), SysV `init.d` scripts, timeouts and the finer
+  `Restart=` values. Shystemd also has `ExecCondition=`, `edit`, `whoami` and `UMask=`, and honours
+  `RootDirectory=`, which it ignores.
 - **Logs:** its `journalctl3.py` shows one unit's log (`-u`, `-f`, `-n`). Shystemd's `jhournalctl`
   merges several units' logs by time and supports `--since`, `--until` and `--grep`.
 - **Dependencies:** it starts units one after another, ordered by `After=`. Shystemd turns `After=`

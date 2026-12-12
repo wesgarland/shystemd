@@ -255,9 +255,13 @@ ifdef Service_EnvironmentFile
   exportEnvironment += $(shell "$(SHYSTEMD_LIB_DIR)"/environment-file --export $(Service_EnvironmentFile) 2>/dev/null)
 endif
 
+# daemon ignores SIGHUP while it detaches, and units would inherit that; under systemd they start
+# with SIGHUP at its default, which shell scripts need in order to trap it. GNU env can restore it.
+defaultSignals := $(shell env --default-signal=HUP true 2>/dev/null && echo env --default-signal=HUP)
+
 start: $(start-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Starting unit $(unit)
-	$(exportEnvironment) $(launch) -- $(Service_ExecStart)
+	$(exportEnvironment) $(launch) -- $(defaultSignals) $(Service_ExecStart)
 ifeq ($(Service_RemainAfterExit),yes)
 	$(touch) $(scratchDir)/$(unit).ran
 endif

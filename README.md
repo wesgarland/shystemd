@@ -59,6 +59,28 @@ test environments include:
 - **WSL and other systems without systemd.** WSL distributions with systemd turned off, minimal
   container images, and chroots can use the unit files that ship with software.
 
+## Compared with docker-systemctl-replacement
+[docker-systemctl-replacement](https://github.com/gdraheim/docker-systemctl-replacement) is the
+best-known tool for the same problem: a single Python 3 script, EUPL-licensed. Choose by what you
+need:
+
+- **Commands and directives:** it covers more of both, including `status`, `is-active`, `cat`,
+  `kill`, `mask`, `list-unit-files`, `ExecStartPre`, `ExecStop`, `EnvironmentFile` and timeouts.
+  Shystemd covers the commands an installer or test harness uses: start, stop, restart,
+  daemon-reload and list-units.
+- **Logs:** its `journalctl3.py` shows one unit's log (`-u`, `-f`, `-n`). Shystemd's `jhournalctl`
+  merges several units' logs by time and supports `--since`, `--until` and `--grep`.
+- **Dependencies:** it starts units one after another, ordered by `After=`. Shystemd turns `After=`
+  and `WantedBy=` into a make dependency graph and starts independent units in parallel.
+- **PID 1:** it can be a container's init, starting enabled services and reaping zombies.
+  Shystemd cannot.
+- **CI where production runs systemd:** shystemd was built for this. Each test run can install
+  its own tree with `SHYSTEMD_PREFIX`, so several copies of a stack run side by side as an
+  ordinary user; settings are injected from the environment without editing the production unit
+  files; units are supervised and restarted by `daemon`, and their output kept in per-unit logs
+  that CI can save as artifacts; and it needs only bash, make and `daemon`, not Python, in the
+  image.
+
 ## Installing
 Clone the repository, and `sudo shystemd/install.sh`. If your environment does not have a copy of
 systemd installed, symlinks will be made for `systemctl` and `journalctl`. The installer writes in

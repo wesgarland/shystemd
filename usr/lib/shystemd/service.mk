@@ -88,6 +88,10 @@ endif
 # Basic Parameters to start / monitor services
 launch = $(daemon) -D$(Service_WorkingDirectory)
 launch += $(foreach assignment, $(Service_Environment),-e "$(assignment)")
+ifdef Service_EnvironmentFile
+  start-deps += environment-files
+  launch += $(shell "$(SHYSTEMD_LIB_DIR)"/environment-file $(Service_EnvironmentFile) 2>/dev/null)
+endif
 ifeq ($(Service_Restart),always)
   launch += --respawn
   ifdef Service_StartLimitInterval
@@ -198,14 +202,23 @@ not-exists:
 endif #Unit_ConditionPathExists
 
 ###############################################################################
+# Block starting if a required file in Service_EnvironmentFile is missing
+environment-files:
+	@"$(SHYSTEMD_LIB_DIR)"/environment-file $(Service_EnvironmentFile) > /dev/null
+
+###############################################################################
 # Start a unit
 #
 # Launches an instance of daemon to monitor the process, and (by means of $(start-deps)),
 # and instance which monitors jhournald if this service is configured ot used the journal.
 #
 # ExecStart's $VAR and ${VAR} are expanded by the shell running this rule, with the unit's
-# Environment= exported first so that they take the unit's values, as systemd does.
+# Environment= and EnvironmentFile= exported first so that they take the unit's values, as
+# systemd does.
 exportEnvironment = $(if $(Service_Environment),export $(foreach assignment,$(Service_Environment),'$(assignment)');)
+ifdef Service_EnvironmentFile
+  exportEnvironment += $(shell "$(SHYSTEMD_LIB_DIR)"/environment-file --export $(Service_EnvironmentFile) 2>/dev/null)
+endif
 
 start: $(start-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Starting unit $(unit)

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Shystemd terminal and service tree icon">
+  <rect width="1024" height="1024" rx="142" fill="#03132f"/>
+  <g fill="none" stroke="#fff2d9" stroke-width="39" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M172 358 L284 470 L172 582"/>
+    <path d="M360 548 H507"/>
+    <path d="M548 491 H619 V365 Q619 334 650 334 H782"/>
+    <path d="M548 491 H782"/>
+    <path d="M548 491 H619 V617 Q619 648 650 648 H782"/>
+  </g>
+  <circle cx="820" cy="334" r="59" fill="#fff2d9"/>
+  <circle cx="820" cy="491" r="59" fill="#ff9f0a"/>
+  <circle cx="820" cy="648" r="59" fill="#fff2d9"/>
+</svg>

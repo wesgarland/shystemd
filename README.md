@@ -1,3 +1,5 @@
+<img src="doc/shystemd-icon.svg" alt="Shystemd" width="128" align="right">
+
 # Shystemd
 
 Shystemd is a lightweight partial replacement for `systemctl` and `journalctl`, written largely in GNU

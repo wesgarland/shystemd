@@ -211,6 +211,8 @@ however they are relatively minor.
 - `enable`, `disable` and `reenable` do nothing but act on `--now`: there is no boot to start
   units at. `is-enabled` and `list-unit-files` report a unit with an `[Install]` section as enabled,
   one without as static. `reset-failed` does nothing: shystemd keeps no failed state.
+- `Type=exec`, `idle` and `notify` run as `simple`: the unit counts as started once launched.
+- A `Type=oneshot` unit whose command fails makes `start` fail, as under systemd.
 - Shystemd keeps units in one directory, so `mask` moves the unit file aside to
   `<unit>.service.masked` before linking the name to `/dev/null`; `unmask` moves it back.
 - Units start with `SIGHUP` at its default disposition only where `env` is GNU coreutils 8.31 or
@@ -238,6 +240,8 @@ status PATTERN...      | Show each unit's state, main process and last 10 log li
 is-active PATTERN...   | Print `active` or `inactive` for each unit (nothing with `-q`); exits 3 if any is not active.
 kill [-s SIGNAL] PATTERN... | Send a signal (default `TERM`) to each unit's processes.
 cat PATTERN...         | Show the unit files.
+edit --full PATTERN... | Edit the unit files in `$SYSTEMD_EDITOR`, `$EDITOR`, `$VISUAL` or `vi`, then reload them.
+whoami [PID...]        | Print the unit a process (default: the caller) belongs to.
 list-units [PATTERN]   | List the units shystemd can manage, with their state.
 list-unit-files [PATTERN] | List the unit files, and whether each is enabled.
 is-enabled PATTERN...  | Print `enabled`, `static` or `masked` for each unit (nothing with `-q`); fails if any is masked.
@@ -277,8 +281,8 @@ Section     | Directive               | Notes
 [Unit]      | After                   |
 [Unit]      | ConditionPathExists     | including `!`
 [Unit]      | StartLimitIntervalSec   | delay between restarts
-[Service]   | Type                    | `simple`, `forking`, `oneshot`
-[Service]   | ExecStart               |
+[Service]   | Type                    | `simple`, `exec`, `idle`, `notify` (all run as `simple`), `forking`, `oneshot`
+[Service]   | ExecStart               | a `-` prefix makes a failing `oneshot` command count as success; other prefixes are refused
 [Service]   | User                    |
 [Service]   | Group                   |
 [Service]   | WorkingDirectory        |

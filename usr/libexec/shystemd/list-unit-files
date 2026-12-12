@@ -1,0 +1,22 @@
+# -*-  Mode: sh; tab-width: 8; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file         list-unit-files
+#               shows the unit files shystemd can manage, and whether each is enabled
+#
+# @author       Wes Garland, wes@distributive.network
+# @date         Dec 2026
+#
+
+TAB="`echo -e '\x09'`"
+
+set -- "${units[@]}"
+unitFiles="`cd "${SYSTEMD_CONF_ROOT}/system" && ls ${1:-*}.service 2>/dev/null`"
+(
+  echo -e "\033[4mUNIT FILE${TAB}STATE \033[0m"
+  for unitFile in $unitFiles
+  do
+    echo "${unitFile}${TAB}`$make -s unit="${unitFile%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state`"
+  done
+) | (column -t -s"$TAB" 2>/dev/null || cat)
+
+echo
+echo "`echo "$unitFiles" | grep -c .` unit files listed."

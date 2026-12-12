@@ -141,9 +141,44 @@ ifdef Service_PrivateTmp
 endif
 
 ###############################################################################
+# Unit state, as systemd's ACTIVE and SUB: active running, active exited (RemainAfterExit=yes
+# after the unit ran) or inactive dead. ps works on any user's process, so no sudo is needed.
+main-pid = $(shell [ -f $(pidfile) ] && pgrep -P `head -1 $(pidfile)` 2>/dev/null | head -1)
+active-state = $(shell \
+  if [ -f $(pidfile) ] && ps -p `head -1 $(pidfile)` >/dev/null 2>&1; then echo active running; \
+  elif [ -f $(scratchDir)/$(unit).ran ]; then echo active exited; \
+  else echo inactive dead; fi)
+
+# Units with an [Install] section are enabled; enable and disable do nothing in shystemd
+enabled-state = $(if $(Install_WantedBy),enabled,static)
+
 # Display unit status
 status:
-	@printf "%s\tloaded\t%s\t%s\t%s\n" "$(unit)" activeOrFailed runningExitedOrFailed "$(Unit_Description)"
+	@printf "%s\tloaded\t%s\t%s\t%s\n" "$(unit)" $(active-state) "$(Unit_Description)"
+
+show-active-state:
+	@echo $(active-state)
+
+show-enabled-state:
+	@echo $(enabled-state)
+
+show-status:
+	@echo "* $(unit).service - $(Unit_Description)"
+	@echo "     Loaded: loaded ($(SYSTEMD_CONF_ROOT)/system/$(unit_prefix).service; $(enabled-state))"
+	@echo "     Active: $(word 1,$(active-state)) ($(word 2,$(active-state)))"
+	@[ ! "$(main-pid)" ] || echo "   Main PID: $(main-pid)"
+
+###############################################################################
+# Send a signal (SHYSTEMD_KILL_SIGNAL, default TERM) to the unit's processes
+kill: signal = $(if $(SHYSTEMD_KILL_SIGNAL),$(SHYSTEMD_KILL_SIGNAL),TERM)
+kill:
+ifeq ($(Service_Type),forking)
+	@[ -f $(Service_PIDFile) ] && $(sudoUser) pkill -$(signal) -F $(Service_PIDFile) \
+	  || { echo "Failed to kill unit $(unit).service: no process" >&2; exit 1; }
+else
+	@[ -f $(pidfile) ] && $(sudoUser) pkill -$(signal) -P `head -1 $(pidfile)` \
+	  || { echo "Failed to kill unit $(unit).service: no process" >&2; exit 1; }
+endif
 
 ###############################################################################
 # Figure out if a unit is running

@@ -6,6 +6,37 @@
 # @date         Feb 2022
 #
 
+# Print the names (without .service) of the units matching any of the glob expressions in
+# $units, or of every unit when there are none; each unit once, in name order
+matchingUnits()
+{
+  local patterns=("${units[@]}")
+
+  [ ${#patterns[@]} -gt 0 ] || patterns=('*')
+  (
+    cd "${SYSTEMD_CONF_ROOT}/system" || exit 1
+    for pattern in "${patterns[@]}"
+    do
+      ls -d ${pattern%.service}.service 2>/dev/null
+    done
+  ) | sed 's/\.service$//' | sort -u
+}
+
+# Align tab-separated lines into columns separated by spaces, as systemctl does; the last
+# column is not padded
+alignColumns()
+{
+  awk -F'\t' '
+    { line[NR] = $0; for (i = 1; i < NF; i++) if (length($i) > width[i]) width[i] = length($i) }
+    END {
+      for (n = 1; n <= NR; n++) {
+        cols = split(line[n], col, "\t"); out = ""
+        for (i = 1; i < cols; i++) out = out sprintf("%-" width[i] "s ", col[i])
+        print out col[cols]
+      }
+    }'
+}
+
 # Run a target of service.mk for a unit, without make's own error lines: the target prints its
 # own message. Exits 1 when the target fails, as systemctl does.
 #

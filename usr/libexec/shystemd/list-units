@@ -1,36 +1,34 @@
 # -*-  Mode: sh; tab-width: 8; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file         list-units
-#               shows systemd units we can manage
+#               shows the units shystemd can manage, in systemctl's layout; --no-legend
+#               leaves out the header and legend, --plain the leading marker column
 #
 # @author       Wes Garland, wes@kingsds.network
 # @date         Feb 2022
 #
 
-TAB="`echo -e '\x09'`"
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-set -- "${units[@]}"
-(cd "${SYSTEMD_CONF_ROOT}/system" && ls >/dev/null && ls ${1:-*}.service 2>/dev/null) > /tmp/shystemd-list-units.$$
-sed 's/\.service$//' < /tmp/shystemd-list-units.$$ \
-| (
-    echo -e "\033[4mUNIT ${TAB}LOAD ${TAB}ACTIVE ${TAB}SUB ${TAB}DESCRIPTION${TAB} \033[0m"
-    while read unit
-    do
-      $make unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk status
-      [ "$?" = "0" ] || exit 2
-    done\
-  )\
-| (column -t -s"$TAB" 2>/dev/null || cat)
+TAB="`printf '\t'`"
+marker="  "
+[ ! "${SHYSTEMD_PLAIN}" ] || marker=""
 
-nUnits=`grep -c '^' /tmp/shystemd-list-units.$$`
+unitList="`matchingUnits`"
+(
+  [ "${SHYSTEMD_NO_LEGEND}" ] || echo "UNIT${TAB}LOAD${TAB}ACTIVE${TAB}SUB${TAB}DESCRIPTION"
+  for unit in $unitList
+  do
+    $make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk status | sed "s/^${unit}${TAB}/${unit}.service${TAB}/"
+  done
+) | alignColumns | sed "s/^/${marker}/"
 
-cat <<EOF
+[ "${SHYSTEMD_NO_LEGEND}" ] && exit 0
+cat <<EOT
 
 LOAD   = Reflects whether the unit definition was properly loaded.
 ACTIVE = The high-level unit activation state, i.e. generalization of SUB.
 SUB    = The low-level unit activation state, values depend on unit type.
 
-${nUnits} loaded units listed. Pass --all to see loaded but inactive units, too.
-To show all installed unit files use 'shystemctl list-unit-files'.
-EOF
-
-rm -f /tmp/shystemd-list-units.$$
+`echo "$unitList" | grep -c .` loaded units listed.
+To show all installed unit files use 'systemctl list-unit-files'.
+EOT

@@ -1,0 +1,80 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       list-dependencies
+#             show the tree of units a unit (default multi-user.target) depends on: for a
+#             target, the units whose WantedBy= names it; for a service, its Wants= and
+#             Requires=. --after and --before follow After= ordering instead. --plain
+#             indents without tree lines.
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
+root="${units[0]:-multi-user.target}"
+case "$root" in *.*) ;; *) root="${root}.service";; esac
+
+# One line per unit: name, active state, WantedBy, Wants and Requires, After; tab-separated
+TAB="`printf '\t'`"
+graph="`mktemp`"
+trap 'rm -f "$graph"' EXIT
+for unit in `units=(); matchingUnits`
+do
+  $make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties \
+  | awk -F= -v unit="${unit}.service" -v OFS="$TAB" '
+      { key = $1; sub(/^[^=]*=/, ""); value[key] = $0 }
+      END { print unit, value["ActiveState"], value["WantedBy"], value["Wants"] " " value["Requires"], value["After"] }'
+done > "$graph"
+
+# Names given in directives may leave off .service
+qualify()
+{
+  for name in "$@"
+  do
+    case "$name" in *.*) echo "$name";; *) echo "${name}.service";; esac
+  done
+}
+
+children()
+{
+  local unit="$1"
+
+  case "${SHYSTEMD_DEPENDENCY_DIRECTION}" in
+    after)
+      qualify `awk -F"$TAB" -v u="$unit" '$1 == u { print $5 }' "$graph"`
+      ;;
+    before)
+      awk -F"$TAB" -v u="$unit" '{ n = split($5, a, " "); for (i = 1; i <= n; i++) if (a[i] == u || a[i] ".service" == u) print $1 }' "$graph"
+      ;;
+    *)
+      qualify `awk -F"$TAB" -v u="$unit" '$1 == u { print $4 }' "$graph"`
+      awk -F"$TAB" -v u="$unit" '{ n = split($3, a, " "); for (i = 1; i <= n; i++) if (a[i] == u || a[i] ".service" == u) print $1 }' "$graph"
+      ;;
+  esac | sort -u
+}
+
+# $1: unit, $2: prefix for its children's lines, $3: units on the path from the root
+tree()
+{
+  local unit="$1" prefix="$2" path="$3"
+  local kids=(`children "$unit"`)
+  local i branch next state mark
+
+  for (( i = 0; i < ${#kids[@]}; i++ ))
+  do
+    if [ "${SHYSTEMD_PLAIN}" ]; then
+      branch="  "; next="  "
+    elif [ $i = $(( ${#kids[@]} - 1 )) ]; then
+      branch="└─"; next="  "
+    else
+      branch="├─"; next="│ "
+    fi
+    state="`awk -F"$TAB" -v u="${kids[$i]}" '$1 == u { print $2 }' "$graph"`"
+    mark="○"; [ "$state" = active ] && mark="●"
+    echo "${mark} ${prefix}${branch}${kids[$i]}"
+    [[ " $path " == *" ${kids[$i]} "* ]] || tree "${kids[$i]}" "${prefix}${next}" "$path ${kids[$i]}"
+  done
+}
+
+echo "$root"
+tree "$root" "" "$root"

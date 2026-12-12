@@ -1,22 +1,23 @@
 # -*-  Mode: sh; tab-width: 8; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file         list-unit-files
-#               shows the unit files shystemd can manage, and whether each is enabled
+#               shows the unit files shystemd can manage, and whether each is enabled, in
+#               systemctl's layout; shystemd has no presets, so VENDOR PRESET is -
 #
 # @author       Wes Garland, wes@distributive.network
 # @date         Dec 2026
 #
 
-TAB="`echo -e '\x09'`"
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-set -- "${units[@]}"
-unitFiles="`cd "${SYSTEMD_CONF_ROOT}/system" && ls ${1:-*}.service 2>/dev/null`"
+TAB="`printf '\t'`"
+
+unitList="`matchingUnits`"
 (
-  echo -e "\033[4mUNIT FILE${TAB}STATE \033[0m"
-  for unitFile in $unitFiles
+  [ "${SHYSTEMD_NO_LEGEND}" ] || echo "UNIT FILE${TAB}STATE${TAB}VENDOR PRESET"
+  for unit in $unitList
   do
-    echo "${unitFile}${TAB}`$make -s unit="${unitFile%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state`"
+    echo "${unit}.service${TAB}`$make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state`${TAB}-"
   done
-) | (column -t -s"$TAB" 2>/dev/null || cat)
+) | alignColumns
 
-echo
-echo "`echo "$unitFiles" | grep -c .` unit files listed."
+[ "${SHYSTEMD_NO_LEGEND}" ] || printf '\n%s unit files listed.\n' "`echo "$unitList" | grep -c .`"

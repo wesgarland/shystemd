@@ -10,7 +10,7 @@
 
 restart()
 {
-  $make unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk restart
+  unitMake "$1" restart
 }
 
 forEachUnit restart

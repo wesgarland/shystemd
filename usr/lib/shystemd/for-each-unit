@@ -6,6 +6,16 @@
 # @date         Feb 2022
 #
 
+# Run a target of service.mk for a unit, without make's own error lines: the target prints its
+# own message. Exits 1 when the target fails, as systemctl does.
+#
+# $1: unit
+# $2: target
+unitMake()
+{
+  $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk "$2" 2> >(grep -v 'make: \*\*\* \[' >&2) || return 1
+}
+
 # Run a function for each of the unit-name glob expressions that were passed
 # in $units - a global array
 #

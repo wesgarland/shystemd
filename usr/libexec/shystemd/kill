@@ -10,7 +10,7 @@
 
 killUnit()
 {
-  $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk kill
+  unitMake "$1" kill
 }
 
 forEachUnit killUnit

@@ -65,7 +65,7 @@ best-known tool for the same problem: a single Python 3 script, EUPL-licensed. C
 need:
 
 - **Commands and directives:** it covers more of both, including `status`, `is-active`, `cat`,
-  `kill`, `mask`, `list-unit-files`, `ExecStartPre`, `ExecStop`, `EnvironmentFile` and timeouts.
+  `kill`, `mask`, `list-unit-files`, `ExecStartPre`, `ExecStop` and timeouts.
   Shystemd covers the commands an installer or test harness uses: start, stop, restart,
   daemon-reload and list-units.
 - **Logs:** its `journalctl3.py` shows one unit's log (`-u`, `-f`, `-n`). Shystemd's `jhournalctl`
@@ -170,6 +170,17 @@ Environment Variables):
 Service_Environment="TZ=America/Toronto" systemctl start hello
 ```
 
+Settings can also come from files, as packages and installers usually supply them. Add to the
+`[Service]` section:
+```ini
+EnvironmentFile=/etc/hello/hello.env
+EnvironmentFile=-/etc/default/hello
+```
+`/etc/hello/hello.env` must exist or the unit does not start; `/etc/default/hello` is skipped when
+it is missing. Each file holds `NAME=value` lines; blank lines and lines starting with `#` or `;`
+are ignored, quotes around a value are removed, and a line ending in `\` continues on the next.
+Values from files override `Environment=`, and can be used in `ExecStart` as `$NAME`.
+
 ## Status
 This product is lightly tested and should not be used for production work, or on any machine which
 contains critical information. There are semantic differences between `shystemctl` and `systemctl`,
@@ -195,9 +206,9 @@ however they are relatively minor.
 - `systemctl` can send logs to syslog and the journal; `shystemctl` can only send to one or the
   other.
 - `enable` and `disable` are accepted and do nothing: there is no boot to start units at.
-- `$VAR` and `${VAR}` in `ExecStart` are not expanded from `Environment=`: unit files are read by
-  GNU Make, which expands them itself (usually to nothing). Put commands that need the environment
-  in a script; the script sees `Environment=` as usual.
+- `$VAR` and `${VAR}` in `ExecStart` are expanded by the shell, from `Environment=` and
+  `EnvironmentFile=`. Unlike systemd, `${VAR}` is split into words like `$VAR` unless quoted, and
+  `$$` is the shell's process id rather than a literal `$`.
 
 ### shystemctl commands
 Command                | Description
@@ -244,6 +255,7 @@ Section     | Directive               | Notes
 [Service]   | Group                   |
 [Service]   | WorkingDirectory        |
 [Service]   | Environment             | may be repeated
+[Service]   | EnvironmentFile         | may be repeated; a leading `-` makes the file optional
 [Service]   | PIDFile                 | for `Type=forking`
 [Service]   | Restart                 | `always`; `on-failure` is treated as `always`
 [Service]   | RemainAfterExit         |

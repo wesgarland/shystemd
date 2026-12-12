@@ -1,0 +1,38 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       whoami
+#             print the unit each given process (default: the caller) belongs to: the unit
+#             whose daemon process is the process or one of its ancestors
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+[ ${#units[@]} -gt 0 ] || units=($PPID)
+status=0
+
+for pid in "${units[@]}"
+do
+  found=""
+  p="$pid"
+  while [ ! "$found" ] && [ "$p" ] && [ "$p" -gt 1 ]
+  do
+    for pidfile in "${SHYSTEMD_SCRATCH_DIR}"/*.pid
+    do
+      [ -f "$pidfile" ] || continue
+      case "`basename "$pidfile"`" in journal-*) continue;; esac
+      if [ "`head -1 "$pidfile" 2>/dev/null`" = "$p" ]; then
+        found="`basename "$pidfile" .pid`.service"
+        break
+      fi
+    done
+    p="`ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '`"
+  done
+
+  if [ "$found" ]; then
+    echo "$found"
+  else
+    echo "Failed to get unit for PID ${pid}: PID ${pid} does not belong to any loaded unit." >&2
+    status=1
+  fi
+done
+exit $status

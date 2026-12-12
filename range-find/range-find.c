@@ -185,7 +185,7 @@ void usage(const char *argvZero)
 {
   printf(
       "range-find - find ranges of lines in files sorted by first column\n"
-      "Copyright (c) 2020 Distributive Corporation. All Rights Reserved.\n"
+      "Copyright (c) 2020 Distributive Corporation.\n"
       "\n"
       "Usage - %s <-f filename> <-l #> <-u #> [-h] [-s|-d|-p <fmt>]\n"
       "Where:\n"

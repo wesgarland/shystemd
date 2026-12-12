@@ -1,0 +1,18 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       try-restart
+#             restart the given units that are running; leave the others alone
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
+tryRestart()
+{
+  local state=`$make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-active-state`
+
+  [ "${state%% *}" != "active" ] || unitMake "$1" restart
+}
+
+forEachUnit tryRestart

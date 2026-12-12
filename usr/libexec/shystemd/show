@@ -1,0 +1,33 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       show
+#             print the properties of the given units as Key=Value lines; -p/--property
+#             selects properties (repeatable, comma-separated), --value prints values only
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
+if [ ${#units[@]} = 0 ]; then
+  echo "shystemd show needs a unit name; it has no manager properties" >&2
+  exit 1
+fi
+
+# Properties wanted, as an egrep alternation; empty means all
+wanted="`echo "${SHYSTEMD_SHOW_PROPERTIES}" | tr ', ' '||' | sed -e 's/^|*//' -e 's/|*$//' -e 's/||*/|/g'`"
+
+# forEachUnit runs showUnit in subshells, so whether a unit was shown yet is noted in a file
+shown="`mktemp`"
+trap 'rm -f "$shown"' EXIT
+
+showUnit()
+{
+  [ ! -s "$shown" ] || echo
+  echo "$1" >> "$shown"
+  $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties \
+  | if [ "$wanted" ]; then egrep "^($wanted)="; else cat; fi \
+  | if [ "${SHYSTEMD_SHOW_VALUE}" ]; then sed 's/^[^=]*=//'; else cat; fi
+}
+
+forEachUnit showUnit

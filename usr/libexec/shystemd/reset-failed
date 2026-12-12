@@ -1,0 +1,8 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       reset-failed
+#             shystemd keeps no failed state or start-rate counters, so there is nothing to
+#             reset; accepted so that scripts written for systemd keep working
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#

@@ -1,0 +1,10 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       try-reload-or-restart
+#             reload-or-restart for the given units that are running; leave the others alone
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+SHYSTEMD_TRY=1
+. "${SHYSTEMD_LIBEXEC_DIR}"/reload-or-restart

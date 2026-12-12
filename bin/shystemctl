@@ -40,6 +40,9 @@ Emulate the querying of or sending control commands to the systemd manager.
      --now            Start or stop unit in addition to enabling or disabling it
      --state=STATE    List units with particular LOAD or SUB or ACTIVE state
   -s --signal=SIGNAL  Which signal to send (kill), default TERM
+  -p --property=NAME  Show only properties by this name (show)
+  -P NAME             Equivalent to --value --property=NAME
+     --value          When showing properties, only print the value
 EOF
       exit 0
       ;;
@@ -72,6 +75,17 @@ EOF
     failed)
       ;;
     now)
+      export SHYSTEMD_NOW=1
+      ;;
+    p|property)
+      export SHYSTEMD_SHOW_PROPERTIES="${SHYSTEMD_SHOW_PROPERTIES},${OPTARG}"
+      ;;
+    P)
+      export SHYSTEMD_SHOW_PROPERTIES="${SHYSTEMD_SHOW_PROPERTIES},${OPTARG}"
+      export SHYSTEMD_SHOW_VALUE=1
+      ;;
+    value)
+      export SHYSTEMD_SHOW_VALUE=1
       ;;
     no-pager)
       export SYSTEMD_PAGER_SECURE='true'
@@ -81,6 +95,10 @@ EOF
       export SHYSTEMD_NO_SUDO=1
       ;;
     q|quiet)
+      export SHYSTEMD_QUIET=1
+      ;;
+    t|type)
+      [[ ",${OPTARG}," =~ ,service, ]] || { echo "shystemd manages only service units" >&2; exit 1; }
       ;;
     l|full|a|all|no-wall|no-pager|no-block|no-legend|f|force)
       echo "Warning: shystemd ignoring option ${OPTION}"
@@ -99,7 +117,7 @@ units=()
 while [ $# -gt 0 ]
 do
   OPTIND=1
-  while getopts "hvlas:-:" OPTION;
+  while getopts "hvlaqs:p:P:t:-:" OPTION;
   do
     if [ "$OPTION" = "-" ]; then
       if [[ "$OPTARG" =~ (^[a-z0-9-]+)=(.*) ]]; then

@@ -1,0 +1,21 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       reload
+#             reload the given units with their ExecReload= commands
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
+# forEachUnit runs reloadUnit in a subshell, so failures are noted in a file
+failed="`mktemp`"
+trap 'rm -f "$failed"' EXIT
+
+reloadUnit()
+{
+  unitMake "$1" reload || echo "$1" >> "$failed"
+}
+
+forEachUnit reloadUnit
+[ ! -s "$failed" ] || exit 1

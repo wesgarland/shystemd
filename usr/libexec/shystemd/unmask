@@ -1,0 +1,26 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       unmask
+#             undo mask: remove the link to /dev/null and restore the unit file
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+dir="${SYSTEMD_CONF_ROOT}/system"
+sudo=""
+[ -w "$dir" ] || [ "${SHYSTEMD_NO_SUDO}" ] || sudo="sudo"
+
+for unit in "${units[@]}"
+do
+  unit="${unit%.service}"
+  unitFile="${dir}/${unit}.service"
+
+  [ "`readlink "$unitFile"`" = /dev/null ] || continue
+  $sudo rm "$unitFile" || exit 1
+  echo "Removed \"${unitFile}\"."
+  if [ -e "${unitFile}.masked" ]; then
+    $sudo mv "${unitFile}.masked" "$unitFile" || exit 1
+  fi
+done
+
+. "${SHYSTEMD_LIBEXEC_DIR}"/daemon-reload

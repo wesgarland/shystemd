@@ -75,7 +75,7 @@ endif
 
 # Neuter commands with side effects during --dry-run
 ifdef SHYSTEMD_DRY_RUN
-  daemon:=@echo \> $(daemon)
+  daemon:=echo \> $(daemon)
   rm=@echo \> rm
   touch=@echo \> touch
   mkfifo=@echo \> mkfifo
@@ -147,15 +147,18 @@ ifdef Service_PrivateTmp
 endif
 
 ###############################################################################
-# Unit state, as systemd's ACTIVE and SUB: active running, active exited (RemainAfterExit=yes
-# after the unit ran) or inactive dead. ps works on any user's process, so no sudo is needed.
+# Unit state, as systemd's ACTIVE and SUB: active running, activating auto-restart (daemon is
+# waiting to respawn the unit), active exited (RemainAfterExit=yes after the unit ran) or
+# inactive dead. ps works on any user's process, so no sudo is needed.
 ifeq ($(Service_Type),forking)
   main-pid = $(shell head -1 $(Service_PIDFile) 2>/dev/null)
 else
   main-pid = $(shell [ -f $(pidfile) ] && pgrep -P `head -1 $(pidfile)` 2>/dev/null | head -1)
 endif
 active-state = $(shell \
-  if [ -f $(pidfile) ] && ps -p `head -1 $(pidfile)` >/dev/null 2>&1; then echo active running; \
+  if [ -f $(pidfile) ] && ps -p `head -1 $(pidfile)` >/dev/null 2>&1; then \
+    if [ "$(Service_Type)" = forking ] || pgrep -P `head -1 $(pidfile)` >/dev/null; then echo active running; \
+    else echo activating auto-restart; fi; \
   elif [ -f $(scratchDir)/$(unit).ran ]; then echo active exited; \
   else echo inactive dead; fi)
 
@@ -219,24 +222,31 @@ show-properties:
 	$(info Environment=$(Service_Environment))
 	$(info EnvironmentFiles=$(Service_EnvironmentFile))
 	$(info ExecStart=$(Service_ExecStart))
-	$(info ExecReload=$(Service_ExecReload))
+	$(info ExecCondition=$(call exec-commands,ExecCondition))
+	$(info ExecStartPre=$(call exec-commands,ExecStartPre))
+	$(info ExecStartPost=$(call exec-commands,ExecStartPost))
+	$(info ExecReload=$(call exec-commands,ExecReload))
+	$(info ExecStop=$(call exec-commands,ExecStop))
+	$(info ExecStopPost=$(call exec-commands,ExecStopPost))
 	$(info Restart=$(if $(Service_Restart),$(Service_Restart),no))
 	$(info RemainAfterExit=$(if $(filter yes,$(Service_RemainAfterExit)),yes,no))
 	$(info PIDFile=$(Service_PIDFile))
 	$(info KillSignal=$(Service_KillSignal))
 	$(info After=$(Unit_After))
+	$(info Wants=$(Unit_Wants))
+	$(info Requires=$(Unit_Requires))
 	$(info WantedBy=$(Install_WantedBy))
 	@:
 
 ###############################################################################
 # Reload a unit with its ExecReload=, which can use $MAINPID as under systemd
 reload:
-ifeq ($(strip $(Service_ExecReload)),)
+ifeq ($(strip $(Service_ExecReload_list)),)
 	@echo "Failed to reload $(unit).service: Job type reload is not applicable for unit $(unit).service." >&2; exit 2
 else
 	@[ "$(word 1,$(active-state))" = active ] \
 	  || { echo "Failed to reload $(unit).service: $(unit).service is not active." >&2; exit 1; }
-	$(exportEnvironment) export MAINPID=$(main-pid); $(sudoUser) $(Service_ExecReload) $(ignore-reload-failure)
+	$(exportEnvironment) $(exec-output) export MAINPID=$(main-pid); $(call exec-list,ExecReload) true
 endif
 
 ###############################################################################
@@ -318,14 +328,36 @@ endif
 # with SIGHUP at its default, which shell scripts need in order to trap it. GNU env can restore it.
 defaultSignals := $(shell env --default-signal=HUP true 2>/dev/null && echo env --default-signal=HUP)
 
+# Commands given by a numbered directive (see parse-unit), as shell commands run as the unit's
+# user, one after another. $(call exec-list,ExecStartPre) stops at a failing command (unless it
+# has the - prefix); $(call exec-list-all,ExecStop) reports it and goes on.
+exec-list = $(foreach n,$(Service_$(1)_list),$(sudoUser) $(Service_$(1)_$(n)) >&3 2>&3 \
+  $(if $(findstring -,$(Service_$(1)_$(n)_prefix)),|| true,|| { echo "$(unit).service: $(1) failed" >&2; exit 1; });)
+exec-list-all = $(foreach n,$(Service_$(1)_list),$(sudoUser) $(Service_$(1)_$(n)) >&3 2>&3 \
+  || echo "$(unit).service: $(1) failed" >&2;)
+# The commands of a numbered directive, for show
+exec-commands = $(foreach n,$(Service_$(1)_list),{ $(Service_$(1)_$(n)_prefix)$(Service_$(1)_$(n)) })
+
+# File descriptor 3 for the Exec* commands' output: the unit's journal or log when it is open
+# (a pipe with no reader would block), otherwise the caller's output
+exec-output = if [ "$(Service_StandardOutput)" = journal ] \
+  && { [ "$(journal_ext)" = log ] || pkill -0 -F $(journal-pidfile) 2>/dev/null; }; \
+  then exec 3>>$(JHOURNALD_LOG_DIR)/$(unit_prefix).$(journal_ext); else exec 3>&1; fi;
+
+# ExecCondition: exit status 1 to 254 skips the unit (start succeeds), 255 or a signal fails it
+exec-condition = $(foreach n,$(Service_ExecCondition_list),$(sudoUser) $(Service_ExecCondition_$(n)) >&3 2>&3; \
+  rc=$$?; [ $$rc = 0 ] || { [ $$rc -lt 255 ] \
+  && { echo "$(unit).service: condition not met, not starting" >&2; exit 0; }; \
+  echo "$(unit).service: ExecCondition failed" >&2; exit 1; };)
+
 # Of the Exec*= command prefixes, shystemd supports - (a failing command counts as success)
-unsupported-prefixes = $(strip $(foreach c,@ : + ! |,$(findstring $(c),$(Service_ExecStart_prefix) $(Service_ExecReload_prefix))))
+all-prefixes = $(Service_ExecStart_prefix) $(foreach v,ExecCondition ExecStartPre ExecStartPost ExecReload ExecStop ExecStopPost,$(foreach n,$(Service_$(v)_list),$(Service_$(v)_$(n)_prefix)))
+unsupported-prefixes = $(strip $(foreach c,@ : + ! |,$(findstring $(c),$(all-prefixes))))
 ifneq ($(unsupported-prefixes),)
   start-deps := refuse-prefixes
 endif
 refuse-prefixes:
 	@echo "Failed to start $(unit).service: shystemd does not support the command prefix '$(unsupported-prefixes)'." >&2; exit 1
-ignore-reload-failure = $(if $(findstring -,$(Service_ExecReload_prefix)),|| true)
 
 # daemon exits 0 whatever its client does, so a oneshot command runs under a shell that records
 # its exit status, and start fails on a non-zero one unless the command has the - prefix
@@ -341,19 +373,26 @@ endif
 refuse-masked:
 	@echo "Failed to start $(unit).service: Unit $(unit).service is masked." >&2; exit 1
 
+ifeq ($(Service_Type),oneshot)
+ifeq ($(findstring -,$(Service_ExecStart_prefix)),)
+  check-exit-status = status=`cat $(exit-status-file) 2>/dev/null`; [ "$${status:-0}" = 0 ] \
+    || { echo "Job for $(unit).service failed because the control process exited with error code $$status." >&2; exit 1; };
+endif
+endif
+
+# One shell runs the whole start, so that a failing ExecStartPre or an unmet ExecCondition can end it
 start: $(start-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Starting unit $(unit)
 	@rm -f $(exit-status-file)
-	$(exportEnvironment) $(launch) -- $(record-exit-status) $(defaultSignals) $(Service_ExecStart)
-ifeq ($(Service_Type),oneshot)
-ifeq ($(findstring -,$(Service_ExecStart_prefix)),)
-	@status=`cat $(exit-status-file) 2>/dev/null`; [ "$${status:-0}" = 0 ] \
-	  || { echo "Job for $(unit).service failed because the control process exited with error code $$status." >&2; exit 1; }
-endif
-endif
-ifeq ($(Service_RemainAfterExit),yes)
-	$(touch) $(scratchDir)/$(unit).ran
-endif
+	$(exportEnvironment) \
+	$(exec-output) \
+	$(exec-condition) \
+	$(call exec-list,ExecStartPre) \
+	$(launch) -- $(record-exit-status) $(defaultSignals) $(Service_ExecStart) || exit 1; \
+	$(check-exit-status) \
+	$(call exec-list,ExecStartPost) \
+	$(if $(filter yes,$(Service_RemainAfterExit)),$(touch) $(scratchDir)/$(unit).ran;) \
+	true
 
 stop: daemon-pid=$(shell head -1 $(pidfile) 2>/dev/null)
 ###############################################################################
@@ -365,6 +404,7 @@ stop: daemon-pid=$(shell head -1 $(pidfile) 2>/dev/null)
 stop: $(stop-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Stopping unit $(unit)
 	$(rm) -f $(scratchDir)/$(unit).ran
+	$(if $(Service_ExecStop_list),$(exportEnvironment) $(exec-output) export MAINPID=$(main-pid); $(call exec-list-all,ExecStop) true)
 ifeq ($(Service_Type),forking) 
         # service-managed pid file, daemon has already exited
 	[ -f $(Service_PIDFile) ] && $(sudoUser) pkill -$(Service_KillSignal) -F $(Service_PIDFile) || true
@@ -381,6 +421,7 @@ else
 	[ -f $(pidfile) -a "$(daemon-pid)" ] && $(sudoUser) pkill -0 -P $(daemon-pid) . && sleep 1 && $(sudoUser) pkill -9    -P $(daemon-pid) . || true
 	[ -f $(pidfile) ] && $(sudoUser) pkill -9 -F $(pidfile) || true
 endif 
+	$(if $(Service_ExecStopPost_list),$(exportEnvironment) $(exec-output) $(call exec-list-all,ExecStopPost) true)
         # Tell jhournald to stop, then make it stop.
 	[ -f $(journal-pidfile) ] && $(sudoRoot) daemon -n jhournald-$(unit_prefix) -NUF $(journal-pidfile) --stop && sleep 0.1 || true
 	[ -f $(journal-pidfile) ] && sleep 1 && $(sudoUser) pkill -TERM -F $(journal-pidfile) 2>/dev/null	|| true

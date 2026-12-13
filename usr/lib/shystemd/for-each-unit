@@ -6,6 +6,61 @@
 # @date         Feb 2022
 #
 
+# Print the names (without .service) of the units matching any of the glob expressions in
+# $units, or of every unit when there are none; each unit once, in name order
+matchingUnits()
+{
+  local patterns=("${units[@]}")
+
+  [ ${#patterns[@]} -gt 0 ] || patterns=('*')
+  (
+    cd "${SYSTEMD_CONF_ROOT}/system" || exit 1
+    for pattern in "${patterns[@]}"
+    do
+      ls -d ${pattern%.service}.service 2>/dev/null
+    done
+  ) | sed 's/\.service$//' | sort -u
+}
+
+# Align tab-separated lines into columns separated by spaces, as systemctl does; the last
+# column is not padded. Fields are split with parameter expansion: read would merge adjacent
+# tabs and lose empty fields.
+alignColumns()
+{
+  local tab="`printf '\t'`"
+  local lines=() widths=() line rest field i out cell
+
+  while IFS= read -r line
+  do
+    lines[${#lines[@]}]="$line"
+    rest="$line"
+    i=0
+    while [[ "$rest" == *"$tab"* ]]
+    do
+      field="${rest%%"$tab"*}"
+      rest="${rest#*"$tab"}"
+      [ ${#field} -le ${widths[$i]:-0} ] || widths[$i]=${#field}
+      i=$(( i + 1 ))
+    done
+  done
+
+  for line in "${lines[@]}"
+  do
+    rest="$line"
+    out=""
+    i=0
+    while [[ "$rest" == *"$tab"* ]]
+    do
+      field="${rest%%"$tab"*}"
+      rest="${rest#*"$tab"}"
+      printf -v cell "%-${widths[$i]}s " "$field"
+      out="${out}${cell}"
+      i=$(( i + 1 ))
+    done
+    echo "${out}${rest}"
+  done
+}
+
 # Run a target of service.mk for a unit, without make's own error lines: the target prints its
 # own message. Exits 1 when the target fails, as systemctl does.
 #

@@ -21,6 +21,13 @@
 # @author       Wes Garland, wes@kingsds.network
 # @date         Feb 2022
 #
+# Directives whose values accumulate when given more than once
+listDirectives="Environment EnvironmentFile After Before Wants Requires Requisite BindsTo PartOf
+                Conflicts WantedBy RequiredBy Also ExecStart"
+
+# Commands that may be given more than once and run one after another
+numberedDirectives="ExecCondition ExecStartPre ExecStartPost ExecReload ExecStop ExecStopPost"
+
 function parseUnit()
 {
   local filename="$1"
@@ -37,9 +44,18 @@ else
 endif
 EOF
 
-egrep \
-    -ve "^[ 	     ]*#" \
-    "$filename" \
+# Drop-ins (<unit>.service.d/*.conf) are read after the unit file, in name order, and override it.
+# A masked unit (a link to /dev/null) has none.
+local files=("$filename")
+if [ "`readlink "$filename"`" != /dev/null ]; then
+  files+=("${filename}.d"/*.conf)
+fi
+
+for file in "${files[@]}"
+do
+  [ -f "$file" ] && cat "$file" && echo
+done \
+  | egrep -ve "^[ 	     ]*[#;]" \
   | sed \
       -e "s/#[^'\"]*$//" \
       -e 's/ *$//' \
@@ -62,13 +78,35 @@ egrep \
         continue
       fi
 
+      # Commands that may be given more than once, each run separately, are numbered:
+      # Service_ExecStartPre_list holds the numbers, Service_ExecStartPre_1 the first command.
+      # An empty assignment empties the list.
+      if [[ " ${numberedDirectives} " == *" ${var} "* ]]; then
+        if [ ! "$value" ]; then
+          echo "${section}_${var}_list="
+          continue
+        fi
+        n=$[ ${n:-0} + 1 ]
+        echo "${section}_${var}_list+=${n}"
+        var="${var}_${n}"
+      fi
+
       # Exec*= command prefixes (- @ : + ! |) become their own variable, e.g. Service_ExecStart_prefix
       if [[ "$var" == Exec* ]] && [[ "$value" =~ ^([-@:+!|]+)(.*)$ ]]; then
-        echo "${section}_${var}_prefix+=${BASH_REMATCH[1]}"
+        echo "${section}_${var}_prefix=${BASH_REMATCH[1]}"
         value="${BASH_REMATCH[2]}"
       fi
 
-      echo -n "${section}_${var}+="
+      # List directives accumulate, and an empty assignment empties them; others take the last value
+      if [[ " ${listDirectives} " == *" ${var} "* ]] || [[ "$var" =~ ^(Condition|Assert) ]]; then
+        if [ ! "$value" ]; then
+          echo "${section}_${var}="
+          continue
+        fi
+        echo -n "${section}_${var}+="
+      else
+        echo -n "${section}_${var}="
+      fi
 
       # Unescape; $ is doubled first so that make passes it through to the shell
       printf "%s\n" "${value}" \

@@ -217,9 +217,9 @@ however they are relatively minor.
 - `$VAR` and `${VAR}` in `ExecStart` are expanded by the shell, from `Environment=` and
   `EnvironmentFile=`. Unlike systemd, `${VAR}` is split into words like `$VAR` unless quoted, and
   `$$` is the shell's process id rather than a literal `$`.
-- Quotes and escape sequences in `Environment=` work as they do in systemd, but of the escape
-  sequences only `\\`, `\"`, `\'`, `\s`, `\t` and `\n` are supported. A unit with any other, or with
-  an unfinished quote, does not start; systemd ignores that setting and starts the unit.
+- Quotes and escape sequences in `Environment=` work as they do in systemd, but a unit with an
+  invalid escape sequence or an unfinished quote does not start; systemd ignores that setting and
+  starts the unit.
 - `$NAME`, `${NAME}` and a leading `~` in the values of `Environment=` are expanded; systemd leaves
   them as they are.
 - An empty `Environment=` does not discard the settings before it.

@@ -7,10 +7,15 @@
 #               export command instead.
 #
 #               The value is split as systemd does it: on whitespace which is not in single or
-#               double quotes. Quotes are removed, wherever they are in the word. \\, \", \',
-#               \s (space), \t and \n are recognized. An assignment without a valid name is ignored,
-#               with a warning. An unfinished quote, or any other escape sequence, makes this
-#               program fail. $ is printed as it is; daemon expands it in its -e arguments.
+#               double quotes. Quotes are removed, wherever they are in the word. The escape sequences
+#               are systemd's: \a \b \f \n \r \s (space) \t \v \\ \" \' \xHH \OOO \uHHHH \UHHHHHHHH.
+#               An assignment without a valid name is ignored, with a warning. An unfinished quote,
+#               an invalid escape sequence, or one for NUL, makes this program fail. $ is printed as
+#               it is; daemon expands it in its -e arguments.
+#
+#               GNU Make's $(shell) turns newlines into spaces, so a newline is printed as a
+#               reference to the shell variable shystemd_nl, which the --export command sets. That
+#               command must run first, in the same shell.
 #
 #               Usage: environment [--export] value
 #
@@ -18,15 +23,77 @@
 # @date         Jan 2027
 #
 
+# Strings are handled byte by byte
+export LC_ALL=C
+
 shellQuote()
 {
-  printf "'%s'" "${1//\'/\'\\\'\'}"
+  local quoted="'${1//\'/\'\\\'\'}'"
+  local nlRef="'\"\$shystemd_nl\"'"
+  printf "%s" "${quoted//$'\n'/$nlRef}"
 }
 
 panic()
 {
   echo "Invalid Environment= setting, $1: $value" >&2
   exit 1
+}
+
+# Add bytes, given as numbers, to the word
+addBytes()
+{
+  local byte char
+  for byte in "$@"
+  do
+    [ "$byte" != 0 ] || panic "NUL is not allowed"
+    printf -v char '%03o' "$byte"
+    printf -v char "\\$char"
+    word+="$char"
+  done
+}
+
+# Add the UTF-8 encoding of a Unicode code point to the word
+addCodePoint()
+{
+  local cp="$1"
+  if   ((cp < 0x80)); then
+    addBytes $cp
+  elif ((cp < 0x800)); then
+    addBytes $((0xc0 | cp >> 6)) $((0x80 | cp & 0x3f))
+  elif ((cp >= 0xd800 && cp < 0xe000 || cp > 0x10ffff)); then
+    panic "invalid Unicode character"
+  elif ((cp < 0x10000)); then
+    addBytes $((0xe0 | cp >> 12)) $((0x80 | cp >> 6 & 0x3f)) $((0x80 | cp & 0x3f))
+  else
+    addBytes $((0xf0 | cp >> 18)) $((0x80 | cp >> 12 & 0x3f)) $((0x80 | cp >> 6 & 0x3f)) $((0x80 | cp & 0x3f))
+  fi
+}
+
+# Add the character that the escape sequence at the start of the argument stands for to the word.
+# Sets escapeLength, which does not count the backslash.
+addEscape()
+{
+  local char
+  escapeLength=1
+  if   [[ "$1" =~ ^[abfnrtv] ]]; then
+    printf -v char "\\${1:0:1}"
+    word+="$char"
+  elif [[ "$1" =~ ^[\\\"\'] ]]; then
+    word+="${1:0:1}"
+  elif [[ "$1" =~ ^s ]]; then
+    word+=" "
+  elif [[ "$1" =~ ^x([0-9A-Fa-f]{2}) ]]; then
+    escapeLength=3
+    addBytes $((16#${BASH_REMATCH[1]}))
+  elif [[ "$1" =~ ^([0-3][0-7]{2}) ]]; then
+    escapeLength=3
+    addBytes $((8#${BASH_REMATCH[1]}))
+  elif [[ "$1" =~ ^u([0-9A-Fa-f]{4}) ]] || [[ "$1" =~ ^U([0-9A-Fa-f]{8}) ]]; then
+    escapeLength=$((${#BASH_REMATCH[1]} + 1))
+    addCodePoint $((16#${BASH_REMATCH[1]}))
+  else
+    panic "invalid escape sequence \\${1:0:1}"
+  fi
 }
 
 # Add the word to the list of assignments
@@ -57,14 +124,8 @@ for ((i=0; i < ${#value}; i++))
 do
   c="${value:i:1}"
   if [ "$c" = "\\" ]; then
-    i=$((i + 1))
-    case "${value:i:1}" in
-      \\|\"|\') word+="${value:i:1}" ;;
-      s)        word+=" " ;;
-      t)        word+=$'\t' ;;
-      n)        word+=$'\n' ;;
-      *)        panic "unknown escape sequence \\${value:i:1}" ;;
-    esac
+    addEscape "${value:i+1:9}"
+    i=$((i + escapeLength))
     inWord=1
   elif [ "$quote" ]; then
     if [ "$c" = "$quote" ]; then
@@ -86,6 +147,7 @@ done
 endWord
 
 if [ "$export" ]; then
+  echo 'shystemd_nl=$(printf "\n_"); shystemd_nl="${shystemd_nl%_}";'
   [ ${#assignments[@]} = 0 ] || echo "export ${assignments[*]};"
 else
   for assignment in "${assignments[@]}"

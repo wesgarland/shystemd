@@ -398,7 +398,9 @@ ifeq ($(findstring -,$(Service_ExecStart_prefix)),)
 endif
 endif
 
-# One shell runs the whole start, so that a failing ExecStartPre or an unmet ExecCondition can end it
+# One shell runs the whole start, so that a failing ExecStartPre or an unmet ExecCondition can end it.
+# As under systemd, the unit's stdin is /dev/null. When it is a socket, daemon takes its parent for inetd
+# and does not go into the background.
 start: $(start-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Starting unit $(unit)
 	@rm -f $(exit-status-file); echo 0 > $(exit-status-file)
@@ -408,7 +410,7 @@ start: $(start-deps)
 	$(exec-condition) \
 	$(call exec-list,ExecStartPre) \
 	$(if $(record-exit-status),rm -f,echo log >) $(exit-status-file); \
-	$(launch) -- $(record-exit-status) $(defaultSignals) $(Service_ExecStart) || exit 1; \
+	< /dev/null $(launch) -- $(record-exit-status) $(defaultSignals) $(Service_ExecStart) || exit 1; \
 	$(check-exit-status) \
 	$(call exec-list,ExecStartPost) \
 	$(if $(filter yes,$(Service_RemainAfterExit)),$(touch) $(scratchDir)/$(state-name).ran;) \
@@ -488,7 +490,7 @@ endif
 # a synthetic timestamp and pid, and writes to the .journal file.
 start-journal: $(JHOURNALD_LOG_DIR)/$(state-name).$(journal_ext)
 	$(sudoUser) $(daemonCmd) -n jhournald-$(state-name) -NUF $(journal-pidfile) --running || \
-	$(sudoUser) $(daemonCmd) -n jhournald-$(state-name) -NUF $(journal-pidfile) $(daemon-opts) \
+	< /dev/null $(sudoUser) $(daemonCmd) -n jhournald-$(state-name) -NUF $(journal-pidfile) $(daemon-opts) \
 	  --stdout=$(JHOURNALD_LOG_DIR)/jhournald-$(unit).stdout \
 	  --stderr=$(JHOURNALD_LOG_DIR)/jhournald-$(unit).stderr \
 	  -- ${SHYSTEMD_BIN_DIR}/jhournald --daemon-pidfile=$(pidfile) $(addprefix --name=,$(notdir $(first-word Service_ExecStart))) $(state-name)

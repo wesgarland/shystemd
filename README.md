@@ -241,6 +241,9 @@ A `UNIT` argument means what it means to `systemctl`:
 - `status` also takes the process id of one of a unit's processes, and `enable` the path of a unit file.
 - `name@instance` is an instance of the template `name@.service`, with its own process, state and log.
 
+A unit file which appears after the last `daemon-reload` is read when it is first needed. A changed one
+is read again by `daemon-reload` only.
+
 ### Exit codes
 Every command has the exit code that `systemctl` has in the same situation, so that a script behaves
 the same way with either:

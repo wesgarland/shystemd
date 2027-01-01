@@ -203,6 +203,10 @@ case "$cmd" in
     ;;
 esac
 
+# As under systemd, a unit file which appeared since the last daemon-reload is read when it is first
+# needed; a changed one is read again only by daemon-reload
+[ "$cmd" = "daemon-reload" ] || ( . "${SHYSTEMD_LIB_DIR}"/load-new-units )
+
 export shystemctl_name=`basename ${BASH_SOURCE[0]}`
 ( . "${SHYSTEMD_LIBEXEC_DIR}/$cmd") | pager
 exit ${PIPESTATUS[0]}

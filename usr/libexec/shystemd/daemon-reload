@@ -9,21 +9,29 @@
 . "${SHYSTEMD_LIB_DIR}"/parse-unit
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
+failed=""
+
+if [ "$cmd" = "daemon-reload" ] && [ ${#units[@]} -gt 0 ]; then
+  echo "Too many arguments." >&2
+  exit 1
+fi
+
 rm -f "${SYSTEMD_CONF_ROOT}"/shystemd-db/system/*.mk
 mkdir -m1777 -p "${SYSTEMD_CONF_ROOT}"/shystemd-db/system
 
 # Parse each systemd unit file into a makefile
-(cd "${SYSTEMD_CONF_ROOT}" && ls >/dev/null && ls system/*.service 2>/dev/null)\
-| while read file
-  do
-    parseUnit "${SYSTEMD_CONF_ROOT}/$file" > "${SYSTEMD_CONF_ROOT}/shystemd-db/$file.mk"
-  done
+for filename in "${SYSTEMD_CONF_ROOT}"/system/*.service
+do
+  [ -e "$filename" ] || continue
+  parseUnit "$filename" > "${SYSTEMD_CONF_ROOT}/shystemd-db/system/${filename##*/}.mk" || failed=1
+done
 
 # Make dependencies; masked units (links to /dev/null) have none
-(cd "${SYSTEMD_CONF_ROOT}/system" && ls >/dev/null && ls *.service 2>/dev/null)\
-| sed 's/\.service$//' \
-| while read unit
-  do
-    [ "`readlink "${SYSTEMD_CONF_ROOT}/system/${unit}.service"`" = /dev/null ] && continue
-    $make unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk deps
-  done
+for filename in "${SYSTEMD_CONF_ROOT}"/system/*.service
+do
+  [ -e "$filename" ] && [ "`readlink "$filename"`" != /dev/null ] || continue
+  unit="${filename##*/}"
+  $make unit="${unit%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk deps || failed=1
+done
+
+exit ${failed:-0}

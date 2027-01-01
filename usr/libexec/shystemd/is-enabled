@@ -1,7 +1,8 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       is-enabled
-#             print whether each given unit is enabled (it has an [Install] section), static
-#             or masked; fail if any is masked
+#             print whether each given unit is enabled, disabled, indirect (an enabled template), static,
+#             masked or not-found. Exit status: 0 when any of them is enabled, indirect or static, 4 when none
+#             of them exists, otherwise 1
 #
 # @author     Wes Garland, wes@distributive.network
 # @date       Dec 2026
@@ -9,17 +10,22 @@
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-# forEachUnit runs isEnabled in a subshell, so masked units are noted in a file
-masked="`mktemp`"
-trap 'rm -f "$masked"' EXIT
+requireUnits
+resolveUnits "to check"
+enabled=""
+exists=""
 
-isEnabled()
-{
-  local state=`$make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state`
-
+for name in "${names[@]}"
+do
+  state=not-found
+  if unitFile "$name" > /dev/null; then
+    exists=1
+    state="`$make -s unit="${name%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state`"
+    [ "$state" = masked ] || [ "$state" = disabled ] || enabled=1
+  fi
   [ "${SHYSTEMD_QUIET}" ] || echo "$state"
-  [ "$state" != "masked" ] || echo "$1" >> "$masked"
-}
+done
 
-forEachUnit isEnabled
-[ ! -s "$masked" ] || exit 1
+[ ! "$enabled" ] || exit 0
+[ ! "$exists" ] || exit 1
+exit 4

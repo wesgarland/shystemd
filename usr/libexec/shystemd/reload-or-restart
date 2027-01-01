@@ -10,23 +10,15 @@
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-# forEachUnit runs reloadOrRestart in a subshell, so failures are noted in a file
-failed="`mktemp`"
-trap 'rm -f "$failed"' EXIT
-
 reloadOrRestart()
 {
-  local unit="$1"
-  local state=`$make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-active-state`
-
-  [ "${state%% *}" = "active" ] || [ ! "${SHYSTEMD_TRY}" ] || return 0
-  if [ "${state%% *}" = "active" ] \
-     && $make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties | grep -q '^ExecReload=.'; then
-    unitMake "$unit" reload
+  if [[ "`unitState "$1.service"`" != active* ]]; then
+    [ "${SHYSTEMD_TRY}" ] || unitMake "$1" start
+  elif $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties | grep -q '^ExecReload=.'; then
+    reloadUnit "$1"
   else
-    unitMake "$unit" restart
-  fi || echo "$unit" >> "$failed"
+    unitMake "$1" restart
+  fi
 }
 
-forEachUnit reloadOrRestart
-[ ! -s "$failed" ] || exit 1
+forEachJob reload-or-restart reloadOrRestart

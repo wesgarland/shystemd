@@ -8,22 +8,30 @@
 # @date       Dec 2026
 #
 
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
 dir="${SYSTEMD_CONF_ROOT}/system"
 sudo=""
 [ -w "$dir" ] || [ "${SHYSTEMD_NO_SUDO}" ] || sudo="sudo"
 
-for unit in "${units[@]}"
+requireUnits
+resolveUnits "to enable"
+
+for name in "${names[@]}"
 do
-  unit="${unit%.service}"
-  unitFile="${dir}/${unit}.service"
+  unitFile="${dir}/${name}"
+
+  [ -e "$unitFile" ] || [ -L "$unitFile" ] || echo "Unit ${name} does not exist, proceeding anyway." >&2
 
   [ "`readlink "$unitFile"`" = /dev/null ] && continue
-  [ "${SHYSTEMD_NOW}" ] && [ -e "$unitFile" ] && $make unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk stop
+  if [ "${SHYSTEMD_NOW}" ] && [ -e "$unitFile" ]; then
+    unitMake "${name%.service}" stop || exit 1
+  fi
   if [ -e "$unitFile" ]; then
     $sudo mv "$unitFile" "${unitFile}.masked" || exit 1
   fi
   $sudo ln -s /dev/null "$unitFile" || exit 1
-  echo "Created symlink ${unitFile} -> /dev/null."
+  echo "Created symlink ${unitFile} -> /dev/null." >&2
 done
 
 . "${SHYSTEMD_LIBEXEC_DIR}"/daemon-reload

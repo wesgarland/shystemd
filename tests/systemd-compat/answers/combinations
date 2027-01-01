@@ -1,0 +1,100 @@
+# combined
+1 | start nosuch fails |  | Failed to start nosuch.service: Unit nosuch.service not found.~Job for fails.service failed because the control process exited with error code.~See "systemctl status fails.service" and "journalctl -xeu fails.service" for details.
+1 | start fails nosuch |  | Failed to start nosuch.service: Unit nosuch.service not found.~Job for fails.service failed because the control process exited with error code.~See "systemctl status fails.service" and "journalctl -xeu fails.service" for details.
+5 | stop nosuch nosuch2 |  | Failed to stop nosuch.service: Unit nosuch.service not loaded.~Failed to stop nosuch2.service: Unit nosuch2.service not loaded.
+3 | is-active dcp-c nosuch | inactive~inactive |
+3 | is-active nosuch dcp-c | inactive~inactive |
+0 | is-active nosuch dcp-a dcp-c | inactive~active~inactive |
+4 | is-active nosuch nosuch2 | inactive~inactive |
+3 | is-active fails nosuch | failed~inactive |
+0 | is-failed fails other | failed~active |
+0 | is-failed other fails | active~failed |
+0 | is-failed nosuch fails | inactive~failed |
+1 | is-failed nosuch other | inactive~active |
+0 | is-enabled nosuch dcp-a | not-found~static |
+0 | is-enabled dcp-a nosuch | static~not-found |
+1 | is-enabled nosuch dcp-b | not-found~disabled |
+3 | status -
+3 | status -
+4 | status -
+4 | status -
+3 | status -
+1 | cat dcp-a nosuch | # /etc/systemd/system/dcp-a.service~[
+1 | cat nosuch dcp-a | # /etc/systemd/sy
+1 | kill nosuch other |  | Failed to kill unit nosuch.service: Unit nosuch.service not loaded.
+dcp-a=active dcp-b=active dcp-c=inactive other=inactive
+1 | kill other nosuch |  | Failed to kill unit nosuch.service: Unit nosuch.service not loaded.
+dcp-a=active dcp-b=active dcp-c=inactive other=inactive
+0 | is-active dcp-* nosuch | inactive~active~active |
+3 | is-active zz* dcp-c | inactive |
+5 | stop zz* nosuch |  | Failed to stop nosuch.service: Unit nosuch.service not loaded.
+0 | stop dcp-a* dcp-a |  |
+dcp-a=inactive dcp-b=active dcp-c=inactive other=active
+0 | show -p Id dcp-a dcp-a | Id=dcp-a.service~~Id=dcp-a.service |
+0 | show -p Id zz* dcp-a | Id=dcp-a.service |
+0 | is-active dcp-a dcp-a | active~active |
+0 | is-active dcp-[ab]* dcp-a | active~active~active |
+# conditions and failures
+0 | start condno |  |
+3 | is-active condno | inactive |
+3 | status -
+0 | start condneg |  |
+3 | is-active condneg | inactive |
+0 | start condyes |  |
+0 | is-active condyes | active |
+0 | stop condyes |  |
+0 | restart condno |  |
+0 | try-restart condno |  |
+0 | start noexec |  |
+3 | is-active noexec | failed |
+0 | start quick |  |
+3 | is-active quick | failed |
+0 | is-failed quick | failed |
+0 | start quick |  |
+1 | restart fails |  | Job for fails.service failed because the control process exited with error code.~See "systemctl status fails.service" and "journalctl -xeu fails.service" for details.
+0 | try-restart fails |  |
+0 | try-restart dcp-c |  |
+0 | stop fails |  |
+0 | is-failed fails | failed |
+0 | reset-failed fails |  |
+1 | is-failed fails | inactive |
+0 | reset-failed |  |
+1 | is-failed quick | inactive |
+0 | start remain |  |
+0 | is-active remain | active |
+0 | stop remain |  |
+3 | is-active remain | inactive |
+3 | reload dcp-c |  | Failed to reload dcp-c.service: Job type reload is not applicable for unit dcp-c.service.
+0 | reload-or-restart rlfail |  |
+1 | reload-or-restart rlfail |  | Job for rlfail.service failed.~See "systemctl status rlfail.service" and "journalctl -xeu rlfail.service" for details.
+0 | try-reload-or-restart dcp-c |  |
+3 | is-active dcp-c | inactive |
+1 | reload rlfail |  | rlfail.service is not active, cannot reload.
+# options
+0 | is-active --quiet dcp-a |  |
+4 | is-active -q nosuch |  |
+3 | is-active -q dcp-c |  |
+1 | is-failed -q other |  |
+0 | is-enabled -q dcp-a |  |
+4 | is-enabled -q nosuch |  |
+5 | stop --quiet nosuch |  | Failed to stop nosuch.service: Unit nosuch.service not loaded.
+0 | show -p ActiveState --value dcp-a | active |
+1 | kill |  | Too few arguments.
+0 | show
+1 | cat |  | Too few arguments.
+1 | mask |  | Too few arguments.
+1 | enable |  | Too few arguments.
+1 | is-enabled |  | Too few arguments.
+0 | reset-failed zz* |  |
+0 | reset-failed dcp-* |  |
+0 | daemon-reload |  |
+1 | daemon-reload x |  | Too many arguments.
+0 | list-units --no-legend --plain dcp-a nosuch |  |
+0 | -t service list-units --no-legend --plain dcp-a* | dcp-a.service loaded active running a |
+0 | start -- dcp-a |  |
+0 | start dcp-a.service dcp-a |  |
+1 | start @ |  | Failed to start @.service: Unit name @.service is not valid.~See system logs and 'systemctl status @.service' for details.
+5 | start x@y.service |  | Failed to start x@y.service: Unit x@y.service not found.
+5 | stop .service |  | Failed to stop .service.service: Unit .service.service not loaded.
+5 | stop dcp-a. |  | Failed to stop dcp-a..service: Unit dcp-a..service not loaded.
+5 | stop -- -x |  | Failed to stop -x.service: Unit -x.service not loaded.

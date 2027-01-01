@@ -6,18 +6,24 @@
 # @date       Dec 2026
 #
 
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
 dir="${SYSTEMD_CONF_ROOT}/system"
 sudo=""
 [ -w "$dir" ] || [ "${SHYSTEMD_NO_SUDO}" ] || sudo="sudo"
 
-for unit in "${units[@]}"
+requireUnits
+resolveUnits "to enable"
+
+for name in "${names[@]}"
 do
-  unit="${unit%.service}"
-  unitFile="${dir}/${unit}.service"
+  unitFile="${dir}/${name}"
+
+  [ -e "$unitFile" ] || [ -L "$unitFile" ] || echo "Unit ${name} does not exist, proceeding anyway." >&2
 
   [ "`readlink "$unitFile"`" = /dev/null ] || continue
   $sudo rm "$unitFile" || exit 1
-  echo "Removed \"${unitFile}\"."
+  echo "Removed \"${unitFile}\"." >&2
   if [ -e "${unitFile}.masked" ]; then
     $sudo mv "${unitFile}.masked" "$unitFile" || exit 1
   fi

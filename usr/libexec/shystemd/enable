@@ -1,16 +1,40 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       enable
-#             there is no boot to start units at, so enable does nothing; with --now it
-#             starts the units
+#             link the given units, or unit files, into the .wants directories of the targets in their
+#             WantedBy=; with --now, start them too. There is no boot to start them at.
+#
 # @author     Wes Garland, wes@kingsds.network
 # @date       May 2022
 #
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-enable()
-{
-  [ ! "${SHYSTEMD_NOW}" ] || unitMake "$1" start
-}
+requireUnits
+changed=""
+unitsFromPaths
+[ ! "$changed" ] || ( . "${SHYSTEMD_LIBEXEC_DIR}"/daemon-reload ) || exit
+resolveUnits "to enable"
 
-forEachUnit enable
+for name in "${names[@]}"
+do
+  if ! unitFile "$name" > /dev/null; then
+    echo "Failed to enable unit: Unit file ${name} does not exist." >&2
+    exit 1
+  fi
+  if isMasked "$name"; then
+    echo "Failed to enable unit: Unit file ${SYSTEMD_CONF_ROOT}/system/${name} is masked." >&2
+    exit 1
+  fi
+done
+
+linkUnits "${names[@]}" || exit
+[ "${SHYSTEMD_NOW}" ] || exit 0
+
+# A template can be enabled but not started
+units=()
+for name in "${names[@]}"
+do
+  [[ "$name" == *@.service ]] || units+=("$name")
+done
+[ ${#units[@]} -gt 0 ] || exit 0
+. "${SHYSTEMD_LIBEXEC_DIR}"/start

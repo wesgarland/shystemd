@@ -1,25 +1,376 @@
 # -*-  Mode: sh; tab-width: 8; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file         for-each-unit
-#               Enumerate and interate over units
+#               Resolve the unit names and patterns on the command line, as systemctl does, and
+#               iterate over them. Functions which iterate run in this shell, not in a subshell,
+#               so that commands can keep track of exit codes in variables.
 #
 # @author       Wes Garland, wes@kingsds.network
 # @date         Feb 2022
 #
 
-# Print the names (without .service) of the units matching any of the glob expressions in
+# The kinds of unit that systemd has; shystemd manages only services
+unitTypes="service socket device mount automount swap target path timer slice scope"
+
+# True when the argument contains a glob pattern
+isGlob()
+{
+  [[ "$1" == *[*?[]* ]]
+}
+
+# True when unit name $1 matches glob pattern $2. Patterns match the whole name, suffix included,
+# and a backslash in one is an ordinary character, as with systemctl.
+matchesGlob()
+{
+  local pattern="${2//\\/\\\\}"
+
+  # bash would take a parenthesis for an extended pattern; unit names never have one
+  [[ "$pattern" != *'('* ]] && [[ "$1" == $pattern ]]
+}
+
+# Set $mangled to the unit name that an argument stands for: .service is added to a name without a
+# unit type, a path names a mount or device unit, and characters that are not allowed are escaped.
+#
+# $1: argument
+# $2: text to add to the warning about escaping; optional
+mangleUnitName()
+{
+  local LC_ALL=C
+  local arg="$1" suffix=".service" isPath="" i c hex
+
+  if [[ "$arg" == /* ]]; then
+    isPath=1
+    suffix=".mount"
+    [[ "$arg" != /dev/* && "$arg" != /sys/* ]] || suffix=".device"
+    arg="${arg#/}"
+    arg="${arg%/}"
+  elif [[ "$arg" == *.* ]] && [[ " $unitTypes " == *" ${arg##*.} "* ]] && [ "${arg%.*}" ]; then
+    suffix=""
+  fi
+
+  mangled=""
+  for ((i=0; i < ${#arg}; i++))
+  do
+    c="${arg:i:1}"
+    if [ "$c" = "/" ]; then
+      mangled+="-"
+    elif [[ "$c" == [A-Za-z0-9:_.@\\] ]] || [ "$c" = "-" -a ! "$isPath" ]; then
+      mangled+="$c"
+    else
+      printf -v hex '%02x' "'$c"
+      mangled+="\\x${hex: -2}"
+    fi
+  done
+
+  [ "$mangled" = "$arg" ] || [ "$isPath" ] \
+    || echo "Invalid unit name \"$arg\" escaped as \"${mangled}\"$2." >&2
+  mangled+="$suffix"
+}
+
+# Print the filename of the unit file for a unit name: its own, or for an instance, the template's.
+# Fails when there is none.
+unitFile()
+{
+  local dir="${SYSTEMD_CONF_ROOT}/system"
+
+  [[ "$1" == *.service ]] || return 1
+  if [ -e "${dir}/$1" ] || [ -L "${dir}/$1" ]; then
+    echo "${dir}/$1"
+  elif [[ "$1" =~ ^([^@]+@)(.+)\.service$ ]] && [ -e "${dir}/${BASH_REMATCH[1]}.service" ]; then
+    echo "${dir}/${BASH_REMATCH[1]}.service"
+  else
+    return 1
+  fi
+}
+
+# Print what the state files and logs of a unit are called. daemon allows only letters, digits and
+# -._ in filenames, so the other characters in unit names are encoded; service.mk does the same.
+#
+# $1: unit name
+stateName()
+{
+  local name="${1%.service}"
+
+  name="${name//@/.x40.}"
+  name="${name//:/.x3a.}"
+  echo "${name//\\/.x5c.}"
+}
+
+# The opposite of stateName
+unitNameFromState()
+{
+  local name="$1" backslash='\'
+
+  if ! unitFile "$1.service" > /dev/null; then
+    name="${name//.x40./@}"
+    name="${name//.x3a./:}"
+    name="${name//.x5c./$backslash}"
+  fi
+  echo "${name}.service"
+}
+
+# Print the state of a unit: two words, systemd's ACTIVE and SUB
+unitState()
+{
+  if unitFile "$1" > /dev/null; then
+    $make -s unit="${1%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-active-state
+  else
+    echo "inactive dead"
+  fi
+}
+
+# True when the unit's file is a link to /dev/null (shystemctl mask)
+isMasked()
+{
+  [ "`readlink "${SYSTEMD_CONF_ROOT}/system/$1"`" = /dev/null ]
+}
+
+# Print the names of the units that systemd would have loaded: the ones that are not inactive.
+# Only units with a state file can be anything else.
+loadedUnits()
+{
+  local filename name state
+
+  for filename in "${SHYSTEMD_SCRATCH_DIR}"/*.{pid,ran,status}
+  do
+    name="${filename##*/}"
+    [ -e "$filename" ] && [[ "$name" != journal-* ]] && unitNameFromState "${name%.*}"
+  done | sort -u | while read -r name
+  do
+    state="`unitState "$name"`"
+    [[ "$state" == inactive* ]] || ! wantedState loaded $state || echo "$name"
+  done
+}
+
+# End the command if it was given no units
+requireUnits()
+{
+  [ ${#units[@]} -gt 0 ] || { echo "Too few arguments." >&2; exit 1; }
+}
+
+# Set the array $names to the unit names that the arguments in $units stand for. Glob patterns
+# stand for the loaded units that match; their names come after the others.
+#
+# $1: what a pattern was passed to, when the command does not support them: "to enable"
+resolveUnits()
+{
+  local arg name pattern patterns=() mangled hint=" (maybe you should use systemd-escape?)"
+
+  [ ! "$1" ] || hint=""
+  names=()
+  for arg in "${units[@]}"
+  do
+    if [ ! "$arg" ]; then
+      echo "Failed to mangle name: Invalid argument" >&2
+      exit 1
+    fi
+    if isGlob "$arg"; then
+      if [ ! "$1" ]; then
+        patterns+=("$arg")
+        continue
+      fi
+      echo "Glob pattern passed $1, but globs are not supported for this." >&2
+    fi
+    mangleUnitName "$arg" "$hint"
+    names+=("$mangled")
+  done
+
+  [ ${#patterns[@]} -gt 0 ] || return 0
+  while read -r name
+  do
+    for pattern in "${patterns[@]}"
+    do
+      matchesGlob "$name" "$pattern" && names+=("$name") && break
+    done
+  done < <(loadedUnits)
+}
+
+# Run a function for each unit that the arguments stand for, whether or not it exists
+#
+# $1: function; its argument is the whole unit name
+forEachName()
+{
+  local name
+
+  resolveUnits
+  for name in "${names[@]}"
+  do
+    "$1" "$name"
+  done
+}
+
+# Run a function which starts, stops or reloads a unit, for each unit that the arguments stand
+# for. A unit that fails does not stop the ones after it. Ends the command: exit status 1 when a
+# job failed, otherwise the status of the first request that was refused, otherwise 0.
+#
+# $1: the command's name, for messages
+# $2: function; its argument is the unit name without .service. It returns 3 to refuse a request.
+# $3: what a unit without a unit file is not: "found" (the default) or "loaded"
+forEachJob()
+{
+  local name status refused="" failed=""
+
+  requireUnits
+  resolveUnits
+  for name in "${names[@]}"
+  do
+    if [ "$name" = "@.service" ]; then
+      echo "Failed to $1 ${name}: Unit name ${name} is not valid." >&2
+      refused="${refused:-1}"
+      continue
+    fi
+    if [[ "$name" == *@.service ]]; then
+      echo "Failed to $1 ${name}: Unit name ${name} is missing the instance name." >&2
+      refused="${refused:-1}"
+      continue
+    fi
+    if ! unitFile "$name" > /dev/null; then
+      echo "Failed to $1 ${name}: Unit ${name} not ${3:-found}." >&2
+      refused="${refused:-5}"
+      continue
+    fi
+
+    "$2" "${name%.service}"
+    status=$?
+    case $status in
+      0) ;;
+      3) refused="${refused:-3}" ;;
+      *) failed=1 ;;
+    esac
+  done
+
+  exit ${failed:-${refused:-0}}
+}
+
+# Reload a unit. Returns 3 when it has no ExecReload=.
+#
+# $1: unit name without .service
+reloadUnit()
+{
+  if isMasked "$1.service"; then
+    echo "Failed to reload $1.service: Unit $1.service is masked." >&2
+    return 1
+  fi
+  if ! $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties | grep -q '^ExecReload=.'; then
+    echo "Failed to reload $1.service: Job type reload is not applicable for unit $1.service." >&2
+    return 3
+  fi
+  if [[ "`unitState "$1.service"`" != active* ]]; then
+    echo "$1.service is not active, cannot reload." >&2
+    return 1
+  fi
+  unitMake "$1" reload && return 0
+  echo "Job for $1.service failed." >&2
+  return 1
+}
+
+# Print the names (without .service) of the units with files that match any of the patterns in
 # $units, or of every unit when there are none; each unit once, in name order
 matchingUnits()
 {
-  local patterns=("${units[@]}")
+  local filename
 
-  [ ${#patterns[@]} -gt 0 ] || patterns=('*')
-  (
-    cd "${SYSTEMD_CONF_ROOT}/system" || exit 1
-    for pattern in "${patterns[@]}"
+  for filename in "${SYSTEMD_CONF_ROOT}/system"/*.service
+  do
+    [ -e "$filename" ] || [ -L "$filename" ] || continue
+    matchesUnits "${filename##*/}" && echo "${filename##*/}"
+  done | sed 's/\.service$//' | sort -u
+}
+
+# True when one of the words given is among the states asked for with --state, or when none were
+wantedState()
+{
+  local state
+
+  [ "${SHYSTEMD_STATES}" ] || return 0
+  for state in "$@"
+  do
+    [[ "${SHYSTEMD_STATES}," != *",${state},"* ]] || return 0
+  done
+  return 1
+}
+
+# Link units in the .wants directories of the targets which their WantedBy= names, and say so
+#
+# Arguments: full unit names, which exist. Sets $changed when a link was made.
+linkUnits()
+{
+  local name target dir="${SYSTEMD_CONF_ROOT}/system" link source sudo=""
+
+  [ -w "$dir" ] || [ "${SHYSTEMD_NO_SUDO}" ] || sudo="sudo"
+  for name in "$@"
+  do
+    source="`unitFile "$name"`"
+    for target in `$make -s unit="${name%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties \
+      | sed -n 's/^WantedBy=//p'`
     do
-      ls -d ${pattern%.service}.service 2>/dev/null
+      if [[ "$name" == *@.service ]] && [[ "$target" != *@* ]]; then
+        echo "Failed to enable unit: Destination unit ${target} is a non-template unit." >&2
+        return 1
+      fi
+      link="${dir}/${target}.wants/${name}"
+      [ ! -L "$link" ] || continue
+      $sudo mkdir -p "${link%/*}" && $sudo ln -s "$source" "$link" || return 1
+      changed=1
+      [ "${SHYSTEMD_QUIET}" ] || echo "Created symlink ${link} -> ${source}." >&2
     done
-  ) | sed 's/\.service$//' | sort -u
+  done
+}
+
+# Remove the links which linkUnits made, and say so
+#
+# Arguments: full unit names
+unlinkUnits()
+{
+  local name dir="${SYSTEMD_CONF_ROOT}/system" link sudo=""
+
+  [ -w "$dir" ] || [ "${SHYSTEMD_NO_SUDO}" ] || sudo="sudo"
+  for name in "$@"
+  do
+    for link in "${dir}"/*.wants/"$name"
+    do
+      [ -L "$link" ] || continue
+      $sudo rm -f "$link" || return 1
+      [ "${SHYSTEMD_QUIET}" ] || echo "Removed \"${link}\"." >&2
+    done
+  done
+}
+
+# Turn the paths of unit files in $units into unit names. A file from elsewhere is linked into the
+# directory with the units.
+unitsFromPaths()
+{
+  local i path dir="${SYSTEMD_CONF_ROOT}/system" sudo=""
+
+  [ -w "$dir" ] || [ "${SHYSTEMD_NO_SUDO}" ] || sudo="sudo"
+  for ((i=0; i < ${#units[@]}; i++))
+  do
+    path="${units[i]}"
+    [[ "$path" == /* ]] || continue
+    units[i]="${path##*/}"
+    [ ! -e "${dir}/${path##*/}" ] || continue
+    if [ ! -f "$path" ]; then
+      echo "Failed to enable unit: Unit file ${path} does not exist." >&2
+      exit 1
+    fi
+    $sudo ln -s "$path" "${dir}/${path##*/}" || exit 1
+    changed=1
+    [ "${SHYSTEMD_QUIET}" ] || echo "Created symlink ${dir}/${path##*/} -> ${path}." >&2
+  done
+}
+
+# True when a full unit name matches one of the patterns in $units, or when there are none
+#
+# $1: unit name
+matchesUnits()
+{
+  local pattern
+
+  [ ${#units[@]} -gt 0 ] || return 0
+  for pattern in "${units[@]}"
+  do
+    matchesGlob "$1" "$pattern" && return 0
+  done
+  return 1
 }
 
 # Align tab-separated lines into columns separated by spaces, as systemctl does; the last
@@ -71,21 +422,16 @@ unitMake()
   $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk "$2" 2> >(grep -v 'make: \*\*\* \[' >&2) || return 1
 }
 
-# Run a function for each of the unit-name glob expressions that were passed
-# in $units - a global array
+# Run a function for each unit that the arguments stand for and that has a unit file
 #
-# $1: function to run; default=echo
+# $1: function; its argument is the unit name without .service
 forEachUnit()
 {
-  local cmd="$1"
-  
-  for unitGlob in "${units[@]}"
-  do    
-    (cd "${SYSTEMD_CONF_ROOT}/system" && ls $unitGlob.service)\
-    | sed 's/\.service$//' \
-    | while read unit
-      do
-        $cmd "$unit"
-      done
+  local name
+
+  resolveUnits
+  for name in "${names[@]}"
+  do
+    unitFile "$name" > /dev/null && "$1" "${name%.service}"
   done
 }

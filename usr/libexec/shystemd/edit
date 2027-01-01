@@ -15,9 +15,13 @@ fi
 editor="${SYSTEMD_EDITOR:-${EDITOR:-${VISUAL:-vi}}}"
 dir="${SYSTEMD_CONF_ROOT}/system"
 
-for unit in "${units[@]}"
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+requireUnits
+resolveUnits
+
+for name in "${names[@]}"
 do
-  unitFile="${dir}/${unit%.service}.service"
+  unitFile="${dir}/${name}"
 
   if [ ! -f "$unitFile" ]; then
     echo "No unit file ${unitFile} to edit" >&2

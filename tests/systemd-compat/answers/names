@@ -1,0 +1,145 @@
+# names
+0 | is-active dcp-a | active |
+0 | is-active dcp-a.service | active |
+3 | is-active with.dot | inactive |
+0 | start with.dot |  |
+0 | is-active with.dot.service | active |
+0 | start tmpl@7 |  |
+0 | is-active tmpl@7 | active |
+0 | is-active tmpl@7.service | active |
+3 | is-active tmpl@8 | inactive |
+0 | stop tmpl@7 |  |
+1 | start tmpl@ |  | Failed to start tmpl@.service: Unit name tmpl@.service is missing the instance name.~See system logs and 'systemctl status tmpl@.service' for details.
+1 | start  |  | Failed to mangle name: Invalid argument~Failed to expand names: Invalid argument
+5 | start a b |  | Invalid unit name "a b" escaped as "a\x20b" (maybe you should use systemd-escape?).~Failed to start a\x20b.service: Unit a\x20b.service not found.
+5 | start /etc/systemd/system/dcp-c.service |  | Failed to start etc-systemd-system-dcp\x2dc.service.mount: Unit etc-systemd-system-dcp\x2dc.service.mount not found.
+0 | start dcp-a dcp-a |  |
+1 | start |  | Too few arguments.
+1 | stop |  | Too few arguments.
+1 | restart |  | Too few arguments.
+4 | status nosuch.timer |  | Unit nosuch.timer could not be found.
+5 | start dcp-c.timer |  | Failed to start dcp-c.timer: Unit dcp-c.timer not found.
+# globs
+0 | stop dcp* |  |
+dcp-a=inactive dcp-b=inactive dcp-c=inactive other=active
+0 | stop dcp-* |  |
+dcp-a=inactive dcp-b=inactive dcp-c=inactive other=active
+0 | stop dcp-? |  |
+dcp-a=active dcp-b=active dcp-c=inactive other=active
+0 | stop dcp-[ab] |  |
+dcp-a=active dcp-b=active dcp-c=inactive other=active
+0 | stop dcp-[!a]* |  |
+dcp-a=active dcp-b=inactive dcp-c=inactive other=active
+0 | stop DCP* |  |
+dcp-a=active dcp-b=active dcp-c=inactive other=active
+0 | stop dcp-*.service |  |
+dcp-a=inactive dcp-b=inactive dcp-c=inactive other=active
+0 | stop dcp-?.service |  |
+dcp-a=inactive dcp-b=inactive dcp-c=inactive other=active
+0 | stop zz* |  |
+dcp-a=active dcp-b=active dcp-c=inactive other=active
+0 | stop dcp\* |  |
+dcp-a=active dcp-b=active dcp-c=inactive other=active
+5 | stop dcp-{a,b} |  | Invalid unit name "dcp-{a,b}" escaped as "dcp-\x7ba\x2cb\x7d" (maybe you should use systemd-escape?).~Failed to stop dcp-\x7ba\x2cb\x7d.service: Unit dcp-\x7ba\x2cb\x7d.service not loaded.
+dcp-a=active dcp-b=active dcp-c=inactive other=active
+0 | stop dcp-x* |  |
+dcp-a=active dcp-b=active dcp-c=inactive other=active
+0 | start dcp-* |  | Warning: systemctl start called with a glob pattern.~Hint: unit globs expand to loaded units, so start will usually have no effect.~      Passing --all will also load units which are pulled in by other units.~      See systemctl(1
+dcp-a=active dcp-b=active dcp-c=inactive other=active
+0 | start zz* |  | Warning: systemctl start called with a glob pattern.~Hint: unit globs expand to loaded units, so start will usually have no effect.~      Passing --all will also load units which are pulled in by other units.~      See systemctl(1
+0 | restart zz* |  |
+0 | restart dcp-* |  |
+dcp-a=active dcp-b=active dcp-c=inactive other=active
+0 | try-restart dcp-* |  |
+dcp-a=active dcp-b=active dcp-c=inactive other=active
+0 | is-active dcp-* | active~active |
+4 | is-active zz* |  |
+0 | is-active dcp-[ab]* | active~active |
+0 | status zz* |  |
+0 | show zz* |  |
+0 | show -p Id dcp-* | Id=dcp-a.service~~Id=dcp-b.service |
+0 | show -p Id --value dcp-[ab]* | dcp-a.service~~dcp-b.service |
+0 | cat zz* |  |
+0 | kill zz* |  |
+0 | kill dcp-[ab]* |  |
+dcp-a=inactive dcp-b=inactive dcp-c=inactive other=active
+0 | reload zz* |  |
+4 | is-enabled dcp-* | not-found | Glob pattern passed to check, but globs are not supported for this.~Invalid unit name "dcp-*" escaped as "dcp-\x2a".
+0 | mask zz* |  | Glob pattern passed to enable, but globs are not supported for this.~Invalid unit name "zz*" escaped as "zz\x2a".~Unit zz\x2a.service does not exist, proceeding anyway.~Created symlink /etc/systemd/system/zz\x2a.service → /dev/n
+1 | enable dcp-* |  | Glob pattern passed to enable, but globs are not supported for this.~Invalid unit name "dcp-*" escaped as "dcp-\x2a".~Failed to enable unit: Unit file dcp-\x2a.service does not exist.
+1 | is-enabled dcp-b | disabled |
+0 | is-enabled dcp-a | static |
+0 | is-enabled dcp-a dcp-b | static~disabled |
+# missing units
+5 | start nosuch |  | Failed to start nosuch.service: Unit nosuch.service not found.
+5 | stop nosuch |  | Failed to stop nosuch.service: Unit nosuch.service not loaded.
+5 | restart nosuch |  | Failed to restart nosuch.service: Unit nosuch.service not found.
+5 | try-restart nosuch |  | Failed to try-restart nosuch.service: Unit nosuch.service not found.
+5 | reload nosuch |  | Failed to reload nosuch.service: Unit nosuch.service not found.
+5 | reload-or-restart nosuch |  | Failed to reload-or-restart nosuch.service: Unit nosuch.service not found.
+5 | try-reload-or-restart nosuch |  | Failed to reload-or-try-restart nosuch.service: Unit nosuch.service not found.
+4 | is-active nosuch | inactive |
+4 | is-enabled nosuch | not-found |
+4 | is-failed nosuch | inactive |
+4 | status nosuch |  | Unit nosuch.service could not be found.
+0 | show nosuch | ExitType=main~Restart=no~RestartMode=normal~NotifyAccess=none~RestartUSec=100ms~RestartSteps=0~RestartMaxDelayUSec=infinity~RestartUSecNext=100ms~TimeoutStartUSec=1min 30s~TimeoutStopUSec=1min 30s~TimeoutAbortUSec=1min 30s~Timeout |
+1 | cat nosuch |  | No files found for nosuch.service.
+1 | kill nosuch |  | Failed to kill unit nosuch.service: Unit nosuch.service not loaded.
+1 | enable nosuch |  | Failed to enable unit: Unit file nosuch.service does not exist.
+1 | disable nosuch |  | Failed to disable unit: Unit file nosuch.service does not exist.
+1 | reset-failed nosuch |  | Failed to reset failed state of unit nosuch.service: Unit nosuch.service not loaded.
+0 | unmask nosuch |  | Unit nosuch.service does not exist, proceeding anyway.
+# missing and present
+5 | start nosuch dcp-c |  | Failed to start nosuch.service: Unit nosuch.service not found.
+dcp-a=active dcp-b=active dcp-c=active other=active
+5 | stop nosuch dcp-a |  | Failed to stop nosuch.service: Unit nosuch.service not loaded.
+dcp-a=inactive dcp-b=active dcp-c=active other=active
+5 | stop dcp-b nosuch |  | Failed to stop nosuch.service: Unit nosuch.service not loaded.
+dcp-a=inactive dcp-b=inactive dcp-c=active other=active
+3 | is-active nosuch dcp-a | inactive~inactive |
+0 | is-active dcp-a other | inactive~active |
+4 | status -n0 nosuch other | ● other.service - other~
+0 | show -p LoadState -p ActiveState nosuch | LoadState=not-found~ActiveState=inactive |
+# failures
+1 | start fails |  | Job for fails.service failed because the control process exited with error code.~See "systemctl status fails.service" and "journalctl -xeu fails.service" for details.
+0 | start okshot |  |
+1 | start fails dcp-c |  | Job for fails.service failed because the control process exited with error code.~See "systemctl status fails.service" and "journalctl -xeu fails.service" for details.
+dcp-a=active dcp-b=active dcp-c=active other=active
+3 | is-active fails | failed |
+0 | is-failed fails | failed |
+1 | is-failed other | active |
+4 | is-failed zz* |  |
+0 | start rlfail |  |
+1 | reload rlfail |  | Job for rlfail.service failed.~See "systemctl status rlfail.service" and "journalctl -xeu rlfail.service" for details.
+3 | reload other |  | Failed to reload other.service: Job type reload is not applicable for unit other.service.
+3 | reload dcp-b other |  | Failed to reload dcp-b.service: Job type reload is not applicable for unit dcp-b.service.~Failed to reload other.service: Job type reload is not applicable for unit other.service.
+0 | stop dcp-c |  |
+0 | stop dcp-c |  |
+1 | kill dcp-c |  | Failed to kill unit dcp-c.service: Unit dcp-c.service not loaded.
+0 | kill -s HUP other |  |
+1 | mask dcp-c |  | Failed to mask unit: File /etc/systemd/system/dcp-c.service already exists.
+0 | start dcp-c |  |
+0 | is-enabled dcp-c | static |
+0 | status -n0 dcp-c | ● dcp-c.service - c~     Loaded: loaded (/etc/systemd/system/dcp-
+0 | is-active dcp-c | active |
+0 | stop dcp-c |  |
+0 | unmask dcp-c |  |
+1 | bogus |  | Unknown command verb 'bogus', did you mean 'status'?
+1 | --bogus |  | /usr/bin/systemctl: unrecognized option '--bogus'
+1 | is-active |  | Too few arguments.
+3 |
+# lists
+1 | list-unit-files --no-legend dcp-a |  |
+0 | list-unit-files --no-legend dcp-a.service | dcp-a.service static - |
+0 | list-unit-files --no-legend dcp-* | dcp-a.service static   -~dcp-b.service disabled enabled~dcp-c.service static   - |
+0 | list-unit-files --no-legend zz* | zz\x2a.service masked enabled |
+0 | list-unit-files --no-legend dcp-a dcp-b* | dcp-b.service disabled enabled |
+0 | list-units --no-legend --plain dcp-[ab]* | dcp-a.service loaded active running a~dcp-b.service loaded active running b |
+0 | list-units --no-legend --plain dcp-a |  |
+0 | list-units --no-legend --plain zz* |  |
+0 | list-units --no-legend --plain --all dcp-c* |  |
+0 | journal -u nosuch -n1 --no-pager | -- No entries -- |
+1 | journal -u zz* -n1 --no-pager |  | Failed to add filter for units: No data available
+1 | journal -u dcp-* -n1 --no-pager |  | Failed to add filter for units: No data available
+0 | journal -u dcp-a.service -n1 --no-pager | -- No entries -- |
+0 | journal -u dcp-a -n1 --no-pager | -- No entries -- |

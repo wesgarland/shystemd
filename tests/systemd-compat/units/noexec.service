@@ -1,0 +1,6 @@
+[Unit]
+Description=noexec
+
+[Service]
+WorkingDirectory=/tmp
+ExecStart=/nonexistent/prog

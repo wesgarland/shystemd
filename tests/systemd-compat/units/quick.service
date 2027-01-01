@@ -1,0 +1,6 @@
+[Unit]
+Description=quick
+
+[Service]
+WorkingDirectory=/tmp
+ExecStart=/bin/false

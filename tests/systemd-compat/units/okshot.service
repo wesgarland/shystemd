@@ -1,0 +1,6 @@
+[Unit]
+Description=ok
+[Service]
+WorkingDirectory=/tmp
+Type=oneshot
+ExecStart=/bin/true

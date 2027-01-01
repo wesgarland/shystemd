@@ -1,0 +1,143 @@
+#! /bin/bash
+#
+# @file     tests/systemd-compat/run
+#           Run shystemctl and jhournalctl through the commands in names, combinations and instances, and
+#           compare their exit codes and output with the answers/ which systemd 255 gave to the same
+#           commands. known-differences lists the commands whose answers differ on purpose.
+#
+#           Usage: run [SCENARIO...]
+#
+#           To record answers from a real systemd, install units/ in its /etc/systemd/system and use
+#           run --record SYSTEMCTL JOURNALCTL SCENARIO > answers/SCENARIO
+#
+# @author   Wes Garland, wes@distributive.network
+# @date     Jan 2027
+
+here="$(cd "$(dirname "$0")" && pwd)"
+workDir="`mktemp -d "${TMPDIR:-/tmp}/shystemd-compat.XXXXXX"`" || exit 1
+
+# Print what was read on one line, without colours or the name of the install directory
+oneLine()
+{
+  tr '\n' '~' | sed -e $'s/\x1b\\[[0-9;]*m//g' -e 's/~$//' -e "s;${SHYSTEMD_PREFIX:-//};;g" | cut -c1-230
+}
+
+# Run a program and print its exit code, arguments, stdout and stderr on one line
+answer()
+{
+  local program="$1" label="$2"; shift 2
+
+  "$program" "$@" > "$workDir/stdout" 2> "$workDir/stderr" < /dev/null
+  echo "$? | ${label}$* | `oneLine < "$workDir/stdout"` | `oneLine < "$workDir/stderr"`"
+}
+
+# The vocabulary of the scenarios: a command whose answer matters, one whose answer does not, one for
+# journalctl, the states of the units, and a known starting point
+r()     { answer "$systemctl" "" "$@"; }
+q()     { "$systemctl" "$@" > /dev/null 2>&1 < /dev/null; }
+j()     { answer "$journalctl" "journal " "$@"; }
+st()
+{
+  local unit
+
+  for unit in dcp-a dcp-b dcp-c other
+  do
+    printf '%s=%s ' "$unit" "$("$systemctl" is-active "$unit" 2>/dev/null | head -1)"
+  done
+  echo
+}
+reset()
+{
+  q stop dcp-a dcp-b dcp-c other with.dot tmpl@7 rlfail condyes remain
+  q start dcp-a dcp-b other
+  sleep 0.3
+}
+
+# Print the differences between an answers/ file and our answers, and fail when one is not known.
+# Exit codes, commands and stdout are compared; only the code for status, journalctl and whole-unit show.
+#
+# $1: scenario
+compare()
+{
+  local scenario="$1" theirs ours theirKey ourKey cmd same=0 known=0 new=0
+
+  while IFS= read -r theirs <&3 && { IFS= read -r ours <&4 || ours="(no answer)"; }
+  do
+    theirKey="`comparable "$theirs"`"
+    ourKey="`comparable "$ours"`"
+    if [ "$theirKey" = "$ourKey" ]; then
+      same=$((same + 1))
+      continue
+    fi
+    cmd="${theirs#* | }"
+    cmd="${cmd%% | *}"
+    if grep -q -x -F -e "$scenario: $cmd" "$here/known-differences"; then
+      known=$((known + 1))
+      continue
+    fi
+    new=$((new + 1))
+    echo "$scenario: $cmd"
+    echo "  systemd:  $theirs"
+    echo "  shystemd: $ours"
+  done 3< "$here/answers/$scenario" 4< "$workDir/$scenario"
+
+  echo "$scenario: $same the same, $known known differences, $new new differences"
+  [ "$new" = 0 ]
+}
+
+# Print the part of an answer that has to match
+comparable()
+{
+  local code="${1%% | *}" rest="${1#* | }" line="$1"
+
+  # answers/ has no trailing spaces, so an empty stderr leaves only the |
+  [[ "$line" != *" |" ]] || line="$line "
+  case "$1" in
+    *" | show -p "*)
+      ;;
+    *" | status "* | *" | journal "* | *" | show "*)
+      echo "$code | ${rest%% | *}"
+      return
+      ;;
+  esac
+  # stdout, without the directory the units are in
+  echo "${line%" | "*}" | sed -e 's;/etc/systemd/system/;;g' -e 's/  *$//'
+}
+
+if [ "$1" = "--record" ]; then
+  systemctl="$2"
+  journalctl="$3"
+  cd "$workDir" || exit 1
+  touch dcp-x.service
+  . "$here/$4" | sed 's/ *$//'
+  exit
+fi
+
+export SHYSTEMD_PREFIX="$workDir/root" DISABLE_JHOURNALD=1
+systemctl="$SHYSTEMD_PREFIX/bin/shystemctl"
+journalctl="$SHYSTEMD_PREFIX/bin/jhournalctl"
+trap '"$systemctl" destroy > /dev/null 2>&1' EXIT
+
+"$here/../../install.sh" > "$workDir/install.log" 2>&1 || { cat "$workDir/install.log" >&2; exit 1; }
+unitDir="$SHYSTEMD_PREFIX/etc/systemd/system"
+mkdir -p "$unitDir" "$workDir/cwd"
+for unit in "$here"/units/*.service
+do
+  sed "s/^\[Service\]/&\\
+User=`id -un`\\
+Group=`id -gn`/" "$unit" > "$unitDir/${unit##*/}"
+done
+ln -s /dev/null "$unitDir/masked.service"
+
+# A file which a pattern must not match: patterns are about units
+cd "$workDir/cwd" || exit 1
+touch dcp-x.service
+
+status=0
+[ "$1" ] || set -- names combinations instances
+for scenario in "$@"
+do
+  . "$here/$scenario" 2>&1 | sed 's/ *$//' > "$workDir/$scenario"
+  compare "$scenario" || status=1
+done
+exit $status

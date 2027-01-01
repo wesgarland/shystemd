@@ -1,0 +1,109 @@
+q daemon-reload
+q show dcp-c
+reset
+echo "# combined"
+r start nosuch fails
+r start fails nosuch
+r stop nosuch nosuch2
+r is-active dcp-c nosuch
+r is-active nosuch dcp-c
+r is-active nosuch dcp-a dcp-c
+r is-active nosuch nosuch2
+r is-active fails nosuch
+r is-failed fails other
+r is-failed other fails
+r is-failed nosuch fails
+r is-failed nosuch other
+r is-enabled nosuch dcp-a
+r is-enabled dcp-a nosuch
+r is-enabled nosuch dcp-b
+r status -n0 other dcp-c | cut -c1-12
+r status -n0 dcp-c nosuch | cut -c1-12
+r status -n0 nosuch dcp-c | cut -c1-12
+r status -n0 other nosuch | cut -c1-12
+r status -n0 fails | cut -c1-12
+r cat dcp-a nosuch | cut -c1-60
+r cat nosuch dcp-a | cut -c1-40
+r kill nosuch other
+st
+reset
+r kill other nosuch
+st
+reset
+r is-active 'dcp-*' nosuch
+r is-active 'zz*' dcp-c
+r stop 'zz*' nosuch
+r stop 'dcp-a*' dcp-a
+st
+reset
+r show -p Id dcp-a dcp-a
+r show -p Id 'zz*' dcp-a
+r is-active dcp-a dcp-a
+r is-active 'dcp-[ab]*' dcp-a
+echo "# conditions and failures"
+r start condno
+r is-active condno
+r status -n0 condno | cut -c1-12
+r start condneg
+r is-active condneg
+r start condyes
+r is-active condyes
+r stop condyes
+r restart condno
+r try-restart condno
+r start noexec
+sleep 0.3
+r is-active noexec
+r start quick
+sleep 0.3
+r is-active quick
+r is-failed quick
+r start quick
+r restart fails
+r try-restart fails
+r try-restart dcp-c
+r stop fails
+r is-failed fails
+r reset-failed fails
+r is-failed fails
+r reset-failed
+r is-failed quick
+r start remain
+r is-active remain
+r stop remain
+r is-active remain
+r reload dcp-c
+r reload-or-restart rlfail
+r reload-or-restart rlfail
+r try-reload-or-restart dcp-c
+r is-active dcp-c
+q stop rlfail
+r reload rlfail
+echo "# options"
+r is-active --quiet dcp-a
+r is-active -q nosuch
+r is-active -q dcp-c
+r is-failed -q other
+r is-enabled -q dcp-a
+r is-enabled -q nosuch
+r stop --quiet nosuch
+r show -p ActiveState --value dcp-a
+r kill
+r show -p Version --value | cut -c1-8
+r cat
+r mask
+r enable
+r is-enabled
+r reset-failed 'zz*'
+r reset-failed 'dcp-*'
+r daemon-reload
+r daemon-reload x
+r list-units --no-legend --plain dcp-a nosuch
+r -t service list-units --no-legend --plain 'dcp-a*'
+r start -- dcp-a
+r start dcp-a.service dcp-a
+r start @
+r start x@y.service
+r stop .service
+r stop dcp-a.
+r stop -- -x

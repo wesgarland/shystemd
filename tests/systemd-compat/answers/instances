@@ -1,0 +1,28 @@
+# masked
+1 | start masked |  | Failed to start masked.service: Unit masked.service is masked.
+1 | restart masked |  | Failed to restart masked.service: Unit masked.service is masked.
+0 | stop masked |  |
+0 | try-restart masked |  |
+1 | reload masked |  | Failed to reload masked.service: Unit masked.service is masked.
+3 | is-active masked | inactive |
+1 | is-enabled masked | masked |
+0 | is-enabled masked dcp-a | masked~static |
+1 | is-failed masked | inactive |
+3 | status -
+1 | start masked dcp-c |  | Failed to start masked.service: Unit masked.service is masked.
+dcp-a=active dcp-b=active dcp-c=active other=inactive
+0 | cat masked | # Unit masked
+1 | kill masked |  | Failed to kill unit masked.service: Unit masked.service not loaded.
+1 | enable masked |  | Failed to enable unit: Unit file /etc/systemd/system/masked.service is masked.
+# instances
+0 | start tmpl@7 |  |
+0 | start tmpl@a-b |  |
+0 | is-active tmpl@7 tmpl@a-b | active~failed |
+0 | show -p Id -p Description tmpl@* | Id=tmpl@a-b.service~Description=i a-b~~Id=tmpl@7.service~Description=i 7 |
+0 | stop tmpl@* |  |
+3 | is-active tmpl@7 tmpl@a-b | inactive~failed |
+3 | status -
+0 | is-enabled tmpl@ | static |
+0 | is-enabled tmpl@7 | static |
+1 | is-active tmpl@ |  | Failed to retrieve unit state: Unit name tmpl@.service is neither a valid invocation ID nor unit name.
+0 | cat

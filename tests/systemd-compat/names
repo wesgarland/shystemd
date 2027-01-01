@@ -1,0 +1,128 @@
+q daemon-reload
+q show dcp-c
+echo "# names"
+reset
+r is-active dcp-a
+r is-active dcp-a.service
+r is-active with.dot
+r start with.dot
+r is-active with.dot.service
+r start tmpl@7
+r is-active tmpl@7
+r is-active tmpl@7.service
+r is-active tmpl@8
+r stop tmpl@7
+r start tmpl@
+r start ''
+r start 'a b'
+r start /etc/systemd/system/dcp-c.service
+r start dcp-a dcp-a
+r start
+r stop
+r restart
+r status nosuch.timer
+r start dcp-c.timer
+echo "# globs"
+# A bare *.service is left out: on a real system it would stop everything
+for pattern in 'dcp*' 'dcp-*' 'dcp-?' 'dcp-[ab]' 'dcp-[!a]*' 'DCP*' 'dcp-*.service' 'dcp-?.service' 'zz*' \
+    'dcp\*' 'dcp-{a,b}' 'dcp-x*'
+do
+  reset
+  r stop "$pattern"
+  st
+done
+reset
+r start 'dcp-*'
+st
+r start 'zz*'
+r restart 'zz*'
+r restart 'dcp-*'
+st
+reset
+r try-restart 'dcp-*'
+st
+reset
+r is-active 'dcp-*'
+r is-active 'zz*'
+r is-active 'dcp-[ab]*'
+r status 'zz*'
+r show 'zz*'
+r show -p Id 'dcp-*'
+r show -p Id --value 'dcp-[ab]*'
+r cat 'zz*'
+r kill 'zz*'
+r kill 'dcp-[ab]*'
+sleep 0.3
+st
+reset
+r reload 'zz*'
+r is-enabled 'dcp-*'
+r mask 'zz*'
+r enable 'dcp-*'
+r is-enabled dcp-b
+r is-enabled dcp-a
+r is-enabled dcp-a dcp-b
+echo "# missing units"
+for cmd in start stop restart try-restart reload reload-or-restart try-reload-or-restart is-active \
+    is-enabled is-failed status show cat kill enable disable reset-failed unmask
+do
+  r $cmd nosuch
+done
+reset
+echo "# missing and present"
+r start nosuch dcp-c
+st
+r stop nosuch dcp-a
+st
+r stop dcp-b nosuch
+st
+r is-active nosuch dcp-a
+r is-active dcp-a other
+r status -n0 nosuch other | cut -c1-60
+r show -p LoadState -p ActiveState nosuch
+echo "# failures"
+reset
+r start fails
+r start okshot
+r start fails dcp-c
+st
+r is-active fails
+r is-failed fails
+r is-failed other
+r is-failed 'zz*'
+r start rlfail
+r reload rlfail
+r reload other
+r reload dcp-b other
+r stop dcp-c
+r stop dcp-c
+r kill dcp-c
+r kill -s HUP other
+q start other
+r mask dcp-c
+r start dcp-c
+r is-enabled dcp-c
+r status -n0 dcp-c | cut -c1-90
+r is-active dcp-c
+r stop dcp-c
+r unmask dcp-c
+r bogus
+r --bogus
+r is-active
+r status -q dcp-c | cut -c1-4
+echo "# lists"
+reset
+r list-unit-files --no-legend dcp-a
+r list-unit-files --no-legend dcp-a.service
+r list-unit-files --no-legend 'dcp-*'
+r list-unit-files --no-legend 'zz*'
+r list-unit-files --no-legend dcp-a 'dcp-b*'
+r list-units --no-legend --plain 'dcp-[ab]*'
+r list-units --no-legend --plain dcp-a
+r list-units --no-legend --plain 'zz*'
+r list-units --no-legend --plain --all 'dcp-c*'
+j -u nosuch -n1 --no-pager
+j -u 'zz*' -n1 --no-pager
+j -u 'dcp-*' -n1 --no-pager
+j -u dcp-a.service -n1 --no-pager
+j -u dcp-a -n1 --no-pager

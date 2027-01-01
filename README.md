@@ -64,10 +64,12 @@ test environments include:
 best-known tool for the same problem: a single Python 3 script, EUPL-licensed. Choose by what you
 need:
 
-- **Commands and directives:** it covers more directives, including `ExecStartPre`, `ExecStop`
-  and timeouts. Both cover the service commands installers, scripts and people checking on a
-  service use: start, stop, restart, reload, status, show, kill, mask, is-active, cat and the
-  unit listings.
+- **Commands and directives:** both cover the service commands installers, scripts and people
+  checking on a service use (start, stop, reload, status, show, mask, list-dependencies and the
+  like), drop-ins and the common `Exec*` directives. It also has `is-failed`, `preset`,
+  `get-default`/`set-default`, user units (`--user`), SysV `init.d` scripts, timeouts and the finer
+  `Restart=` values. Shystemd also has `ExecCondition=`, `edit`, `whoami` and `UMask=`, and honours
+  `RootDirectory=`, which it ignores.
 - **Logs:** its `journalctl3.py` shows one unit's log (`-u`, `-f`, `-n`). Shystemd's `jhournalctl`
   merges several units' logs by time and supports `--since`, `--until` and `--grep`.
 - **Dependencies:** it starts units one after another, ordered by `After=`. Shystemd turns `After=`
@@ -244,6 +246,7 @@ edit --full PATTERN... | Edit the unit files in `$SYSTEMD_EDITOR`, `$EDITOR`, `$
 whoami [PID...]        | Print the unit a process (default: the caller) belongs to.
 list-units [PATTERN]   | List the units shystemd can manage, with their state.
 list-unit-files [PATTERN] | List the unit files, and whether each is enabled.
+list-dependencies [--after\|--before] [UNIT] | Show the tree of units a unit (default `multi-user.target`) depends on or is ordered with.
 is-enabled PATTERN...  | Print `enabled`, `static` or `masked` for each unit (nothing with `-q`); fails if any is masked.
 enable, disable, reenable [--now] | Do nothing; with `--now`, start, stop or try-restart the units.
 reset-failed           | Accepted for compatibility; it does nothing.
@@ -252,7 +255,9 @@ destroy                | *extension* - kill every process this install started; 
 help                   | List the available commands.
 
 Options may come before or after the command, as with `systemctl`. `--type=service` is accepted;
-any other type is refused. `shystemctl` exits with the
+any other type is refused. The listings take `--no-legend` (no header or legend) and `--plain`
+(no marker column or tree lines), and `--all` is accepted. A unit whose process has exited and
+which `daemon` is about to restart shows as `activating auto-restart`. `shystemctl` exits with the
 command's status, so a failed `start` or `stop` fails the caller.
 
 ### jhournalctl options
@@ -272,6 +277,12 @@ Option                       | Description
 - `WantedBy` and `After` dependencies are supported and can be resolved in parallel
 - pattern (template) units are supported
 - %-based specifiers are supported
+- drop-ins: `<unit>.service.d/*.conf` files are read after the unit file, in name order. A
+  directive given again replaces the earlier value, except list directives (`Environment`,
+  `EnvironmentFile`, `After`, `Wants`, `Requires`, `WantedBy`, `Exec*` commands and the like),
+  which add to it; an empty assignment such as `ExecStartPost=` empties a list.
+- the output of `ExecStartPre=`, `ExecStop=` and the other `Exec*` commands goes to the unit's log,
+  as does the unit's own
 
 ### Supported directives
 
@@ -279,6 +290,7 @@ Section     | Directive               | Notes
 |:----------|:------------------------|:------
 [Unit]      | Description             |
 [Unit]      | After                   |
+[Unit]      | Wants, Requires         | shown by `list-dependencies`; they do not start the units named
 [Unit]      | ConditionPathExists     | including `!`
 [Unit]      | StartLimitIntervalSec   | delay between restarts
 [Service]   | Type                    | `simple`, `exec`, `idle`, `notify` (all run as `simple`), `forking`, `oneshot`
@@ -288,7 +300,12 @@ Section     | Directive               | Notes
 [Service]   | WorkingDirectory        |
 [Service]   | Environment             | may be repeated
 [Service]   | EnvironmentFile         | may be repeated; a leading `-` makes the file optional
-[Service]   | ExecReload              | used by `reload`; `$MAINPID` is the main process
+[Service]   | ExecCondition           | may be repeated; exit status 1 to 254 skips the unit, 255 fails it
+[Service]   | ExecStartPre            | may be repeated; a failure ends the start unless the command has `-`
+[Service]   | ExecStartPost           | may be repeated; run once the unit is started
+[Service]   | ExecReload              | may be repeated; used by `reload`; `$MAINPID` is the main process
+[Service]   | ExecStop                | may be repeated; run before the unit's processes are signalled, with `$MAINPID`
+[Service]   | ExecStopPost            | may be repeated; run after the unit stopped
 [Service]   | PIDFile                 | for `Type=forking`
 [Service]   | Restart                 | `always`; `on-failure` is treated as `always`
 [Service]   | RemainAfterExit         |

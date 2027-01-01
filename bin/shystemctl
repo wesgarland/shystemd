@@ -103,8 +103,22 @@ EOF
     l|full)
       export SHYSTEMD_FULL=1
       ;;
-    a|all|no-wall|no-pager|no-block|no-legend|f|force)
-      echo "Warning: shystemd ignoring option ${OPTION}"
+    a|all)
+      ;;
+    no-legend)
+      export SHYSTEMD_NO_LEGEND=1
+      ;;
+    plain)
+      export SHYSTEMD_PLAIN=1
+      ;;
+    after)
+      export SHYSTEMD_DEPENDENCY_DIRECTION=after
+      ;;
+    before)
+      export SHYSTEMD_DEPENDENCY_DIRECTION=before
+      ;;
+    no-wall|no-block|f|force)
+      echo "Warning: shystemd ignoring option ${OPTION}" >&2
       ;;
     *)
       echo "Unrecognized option: ${OPTION}" >&2

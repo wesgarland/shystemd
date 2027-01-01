@@ -1,0 +1,16 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       is-enabled
+#             print whether each given unit is enabled (it has an [Install] section) or static
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
+isEnabled()
+{
+  $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state
+}
+
+forEachUnit isEnabled

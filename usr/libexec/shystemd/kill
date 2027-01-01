@@ -1,0 +1,16 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       kill
+#             send a signal (--signal, default TERM) to the processes of the given units
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
+killUnit()
+{
+  $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk kill
+}
+
+forEachUnit killUnit

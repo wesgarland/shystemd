@@ -94,6 +94,9 @@ EOF
     no-ask-password)
       export SHYSTEMD_NO_SUDO=1
       ;;
+    n|lines)
+      export SHYSTEMD_LINES="${OPTARG}"
+      ;;
     q|quiet)
       export SHYSTEMD_QUIET=1
       ;;
@@ -122,7 +125,7 @@ EOF
       ;;
     *)
       echo "Unrecognized option: ${OPTION}" >&2
-      exit 114
+      exit 1
       ;;
   esac  
 }
@@ -133,8 +136,16 @@ cmd=""
 units=()
 while [ $# -gt 0 ]
 do
+  if [ "$1" = "--" ]; then
+    # everything after this is an argument, even if it looks like an option
+    shift
+    [ "$cmd" ] || { cmd="$1"; shift; }
+    units+=("$@")
+    break
+  fi
+
   OPTIND=1
-  while getopts "hvlaqs:p:P:t:-:" OPTION;
+  while getopts "hvlaqs:p:P:t:n:-:" OPTION;
   do
     if [ "$OPTION" = "-" ]; then
       if [[ "$OPTARG" =~ (^[a-z0-9-]+)=(.*) ]]; then

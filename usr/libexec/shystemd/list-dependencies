@@ -11,8 +11,8 @@
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-root="${units[0]:-multi-user.target}"
-case "$root" in *.*) ;; *) root="${root}.service";; esac
+mangleUnitName "${units[0]:-multi-user.target}"
+root="$mangled"
 
 # One line per unit: name|active state|WantedBy|Wants and Requires|After
 graph="`mktemp`"

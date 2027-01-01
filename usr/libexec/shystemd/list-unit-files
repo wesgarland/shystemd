@@ -21,3 +21,4 @@ unitList="`matchingUnits`"
 ) | alignColumns
 
 [ "${SHYSTEMD_NO_LEGEND}" ] || printf '\n%s unit files listed.\n' "`echo "$unitList" | grep -c .`"
+[ "$unitList" ] || [ ${#units[@]} = 0 ]

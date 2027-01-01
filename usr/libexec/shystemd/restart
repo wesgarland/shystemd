@@ -1,6 +1,6 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       restart
-#             restart a given unit
+#             restart the given units; units that are not running are started
 #
 # @author     Wes Garland, wes@distributive.network
 # @date       Feb 2022, Mar 2026
@@ -13,4 +13,4 @@ restart()
   unitMake "$1" restart
 }
 
-forEachUnit restart
+forEachJob restart restart

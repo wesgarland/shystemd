@@ -1,6 +1,7 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       kill
-#             send a signal (--signal, default TERM) to the processes of the given units
+#             send a signal (--signal, default TERM) to the processes of the given units; fails if any
+#             of them has none
 #
 # @author     Wes Garland, wes@distributive.network
 # @date       Dec 2026
@@ -8,9 +9,18 @@
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
+requireUnits
+failed=""
+
 killUnit()
 {
-  unitMake "$1" kill
+  if [[ "`unitState "$1"`" != active* ]]; then
+    echo "Failed to kill unit $1: Unit $1 not loaded." >&2
+    failed=1
+  else
+    unitMake "${1%.service}" kill || failed=1
+  fi
 }
 
-forEachUnit killUnit
+forEachName killUnit
+exit ${failed:-0}

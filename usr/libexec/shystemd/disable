@@ -1,16 +1,24 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       disable
-#             there is no boot to start units at, so disable does nothing; with --now it
-#             stops the units
+#             there is no boot to start units at, so disable only checks that the units exist; with
+#             --now it stops them
+#
 # @author     Wes Garland, wes@kingsds.network
 # @date       May 2022
 #
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-disable()
-{
-  [ ! "${SHYSTEMD_NOW}" ] || unitMake "$1" stop
-}
+requireUnits
+resolveUnits "to disable"
 
-forEachUnit disable
+for name in "${names[@]}"
+do
+  unitFile "$name" > /dev/null && continue
+  echo "Failed to disable unit: Unit file ${name} does not exist." >&2
+  exit 1
+done
+
+[ "${SHYSTEMD_NOW}" ] || exit 0
+units=("${names[@]}")
+. "${SHYSTEMD_LIBEXEC_DIR}"/stop

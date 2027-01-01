@@ -13,12 +13,21 @@ TAB="`printf '\t'`"
 marker="  "
 [ ! "${SHYSTEMD_PLAIN}" ] || marker=""
 
-unitList="`matchingUnits`"
+# A template is not a unit, its instances are
+unitList="$(
+  {
+    matchingUnits | grep -v '@$'
+    loadedUnits | grep '@' | while read -r name
+    do
+      matchesUnits "$name" && echo "${name%.service}"
+    done
+  } | sort -u
+)"
 (
   [ "${SHYSTEMD_NO_LEGEND}" ] || echo "UNIT${TAB}LOAD${TAB}ACTIVE${TAB}SUB${TAB}DESCRIPTION"
-  for unit in $unitList
+  echo "$unitList" | grep . | while read -r unit
   do
-    $make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk status | sed "s/^${unit}${TAB}/${unit}.service${TAB}/"
+    $make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk status | sed "s/^[^${TAB}]*/&.service/"
   done
 ) | alignColumns | sed "s/^/${marker}/"
 

@@ -16,19 +16,26 @@ systemDir ?= $(SHYSTEMD_SCRATCH_DIR)
 scratchDir ?= $(SHYSTEMD_SCRATCH_DIR)
 ifdef unit
   unit_prefix=$(shell echo "$(unit)" | sed 's/@.*//')
-  include $(systemDir)/$(unit_prefix).service.mk
-  -include $(systemDir)/$(unit_prefix).service.deps
+  unit_instance=$(shell echo "$(unit)" | sed -n 's/^[^@]*@//p')
+  # name of the unit file, without .service: an instance without a file of its own uses the template's
+  unit-source := $(if $(wildcard $(systemDir)/$(unit).service.mk),$(unit),$(if $(findstring @,$(unit)),$(unit_prefix)@,$(unit)))
+  include $(systemDir)/$(unit-source).service.mk
+  -include $(systemDir)/$(unit-source).service.deps
 endif
 include $(SHYSTEMD_ETC_DIR)/system-unit-defaults.mk
 
 # Function to unescape specifies like %i in unit files, and arguments
 # used with these from parse-unit
-unescape = $(shell printf -- '$(1)' | sed 's;-;/;g')
+unescape = $(shell bash -c 'printf %b "$$1"' - '$(subst -,/,$(1))')
+
+# What the unit's state files, logs and daemons are called: its name, with the characters which systemd
+# allows in unit names but daemon does not in filenames encoded. See stateName() in for-each-unit.
+state-name := $(subst \,.x5c.,$(subst :,.x3a.,$(subst @,.x40.,$(unit))))
 
 # Basic parameters for running daemon
-daemon=$(sudoRoot) $(userEnv) $(daemonCmd) -n $(unit) -NU
-pidfile = $(scratchDir)/$(unit).pid
-journal-pidfile = $(scratchDir)/journal-$(unit).pid
+daemon=$(sudoRoot) $(userEnv) $(daemonCmd) -n $(state-name) -NU
+pidfile = $(scratchDir)/$(state-name).pid
+journal-pidfile = $(scratchDir)/journal-$(state-name).pid
 
 daemonCmd=daemon -i
 ifneq ($(Service_Type),forking)  # forking => daemon manages own pidfile
@@ -124,13 +131,13 @@ endif
 ifeq ($(Service_StandardOutput),syslog)
   launch += --stdout=local7.debug -l local7.info
 else ifeq ($(Service_StandardOutput),journal)
-  launch += --stdout=$(JHOURNALD_LOG_DIR)/$(unit_prefix).$(journal_ext) -l $(JHOURNALD_LOG_DIR)/$(unit_prefix).$(journal_ext)
-  start-deps += $(JHOURNALD_LOG_DIR)/$(unit_prefix).$(journal_ext) start-journal
+  launch += --stdout=$(JHOURNALD_LOG_DIR)/$(state-name).$(journal_ext) -l $(JHOURNALD_LOG_DIR)/$(state-name).$(journal_ext)
+  start-deps += $(JHOURNALD_LOG_DIR)/$(state-name).$(journal_ext) start-journal
 endif
 ifeq ($(Service_StandardError),syslog)
   launch += --stdout=local7.notice -b local7.error
 else ifeq ($(Service_StandardError),journal)
-  launch += --stderr=$(JHOURNALD_LOG_DIR)/$(unit_prefix).$(journal_ext) -b $(JHOURNALD_LOG_DIR)/$(unit_prefix).$(journal_ext)
+  launch += --stderr=$(JHOURNALD_LOG_DIR)/$(state-name).$(journal_ext) -b $(JHOURNALD_LOG_DIR)/$(state-name).$(journal_ext)
 endif
 ifdef DISABLE_JHOURNALD
   journal_ext=log
@@ -143,7 +150,7 @@ endif
 ifdef Service_PrivateTmp
   start-deps += mk-private-tmp
   stop-deps += rm-private-tmp
-  launch += -e "TMPDIR=$(shell head -1 $(scratchDir)/$(unit).privateRoot)"
+  launch += -e "TMPDIR=$(shell head -1 $(scratchDir)/$(state-name).privateRoot)"
 endif
 
 ###############################################################################
@@ -159,12 +166,26 @@ active-state = $(shell \
   if [ -f $(pidfile) ] && ps -p `head -1 $(pidfile)` >/dev/null 2>&1; then \
     if [ "$(Service_Type)" = forking ] || pgrep -P `head -1 $(pidfile)` >/dev/null; then echo active running; \
     else echo activating auto-restart; fi; \
-  elif [ -f $(scratchDir)/$(unit).ran ]; then echo active exited; \
+  elif [ -f $(scratchDir)/$(state-name).ran ]; then echo active exited; \
+  elif [ "$(failed)" ]; then echo failed failed; \
   else echo inactive dead; fi)
 
+# A unit failed when its command did, unless the command has the - prefix. The exit status is in
+# exit-status-file, which says "log" when it is to be had from daemon's last message about the process in
+# the unit's log. As under systemd, a process which SIGHUP, SIGINT,
+# SIGPIPE or SIGTERM ended did not fail.
+failed = $(if $(findstring -,$(Service_ExecStart_prefix)),,$(filter-out 0,$(shell \
+  status=`cat $(exit-status-file) 2>/dev/null`; \
+  if [ "$$status" != log ]; then echo $$status; \
+  else tail -n 50 $(unit-log) 2>/dev/null \
+    | sed -n -e 's/.*client (pid [0-9]*) exited with \([0-9]*\) status, .*/\1/p' \
+             -e 's/.*client (pid [0-9]*) killed by signal \([0-9]*\), .*/signal-\1/p' \
+    | tail -n 1 | sed -e 's/^signal-\(1\|2\|13\|15\)$$/0/'; fi)))
+unit-log = $(if $(filter journal,$(Service_StandardOutput)),$(if $(filter oneshot forking,$(Service_Type)),/dev/null,$(JHOURNALD_LOG_DIR)/$(state-name).$(if $(filter log,$(journal_ext)),log,journal)),/dev/null)
+
 # A masked unit's file is a link to /dev/null (shystemctl mask)
-unit-file = $(SYSTEMD_CONF_ROOT)/system/$(unit_prefix).service
-masked = $(shell [ "`readlink $(unit-file)`" = /dev/null ] && echo masked)
+unit-file = $(SYSTEMD_CONF_ROOT)/system/$(unit-source).service
+masked = $(shell [ "`readlink '$(unit-file)'`" = /dev/null ] && echo masked)
 load-state = $(if $(masked),masked,loaded)
 
 # Units with an [Install] section are enabled; enable and disable do nothing in shystemd
@@ -202,6 +223,11 @@ else
 	@[ -f $(pidfile) ] && $(sudoUser) pkill -$(signal) -P `head -1 $(pidfile)` \
 	  || { echo "Failed to kill unit $(unit).service: no process" >&2; exit 1; }
 endif
+
+###############################################################################
+# Forget that the unit failed
+reset-failed:
+	@[ ! "$(failed)" ] || { rm -f $(exit-status-file); echo 0 > $(exit-status-file); }
 
 ###############################################################################
 # Unit properties, as systemctl show prints them. $(info) prints values without a shell, so
@@ -257,7 +283,7 @@ running:
 ###############################################################################
 # Generate unit dependencies - used by daemon-reload - similar to makedepend
 .PHONY: deps
-deps: $(JHOURNALD_LOG_DIR)/$(unit_prefix).journal
+deps: $(JHOURNALD_LOG_DIR)/$(state-name).journal
 ifdef SHYSTEMD_DEBUG
 	@echo Building deps - $(unit) is needed by $(Install_WantedBy)
 endif
@@ -281,29 +307,18 @@ debug:
 	@echo "pidfile=$(pidfile)"
 	@echo "systemDir=$(systemDir)"
 	@echo "whoami=$(shell whoami)"
-	@cat $(systemDir)/$(unit_prefix).service.mk
+	@cat $(systemDir)/$(unit-source).service.mk
 	@echo start deps: $(start-deps)
 	@echo Unit_ConditionPathExists=$(Unit_ConditionPathExists)
 
 show-unit-config: debug show-config
 
 ###############################################################################
-# Add extra deps to start for ConditionPathExists
-ifdef Unit_ConditionPathExists
-start: exists not-exists
-# Dependency to block starting if file in Unit_ConditionPathExists is missing
-exists: need=$(filter-out !%,$(Unit_ConditionPathExists))
-exists: have=$(wildcard $(need))
-exists:
-	test "$(need)" = "$(have)"
-
-# Dependency to block starting if !file in Unit_ConditionPathExists exists
-not-exists: dontwant=$(patsubst !%,%,$(filter !%,$(Unit_ConditionPathExists)))
-not-exists: have=$(wildcard $(dontwant))
-not-exists:
-	test -s $(strip $(have)) || echo "Can't start unit $(unit) due to presence of $(dontwant)" >&2
-	test -s $(strip $(have))
-endif #Unit_ConditionPathExists
+# ConditionPathExists: a unit whose condition is not met is skipped, and start succeeds. A path which
+# starts with ! must not exist.
+condition-path-exists = $(foreach path,$(Unit_ConditionPathExists),$(if $(filter !%,$(path)),\
+  [ ! -e '$(patsubst !%,%,$(path))' ],[ -e '$(path)' ]) \
+  || { echo "$(unit).service was skipped because of an unmet condition check (ConditionPathExists=$(path))." >&2; exit 0; };)
 
 ###############################################################################
 # Block starting if a required file in Service_EnvironmentFile is missing
@@ -342,7 +357,7 @@ exec-commands = $(foreach n,$(Service_$(1)_list),{ $(Service_$(1)_$(n)_prefix)$(
 # (a pipe with no reader would block), otherwise the caller's output
 exec-output = if [ "$(Service_StandardOutput)" = journal ] \
   && { [ "$(journal_ext)" = log ] || pkill -0 -F $(journal-pidfile) 2>/dev/null; }; \
-  then exec 3>>$(JHOURNALD_LOG_DIR)/$(unit_prefix).$(journal_ext); else exec 3>&1; fi;
+  then exec 3>>$(JHOURNALD_LOG_DIR)/$(state-name).$(journal_ext); else exec 3>&1; fi;
 
 # ExecCondition: exit status 1 to 254 skips the unit (start succeeds), 255 or a signal fails it
 exec-condition = $(foreach n,$(Service_ExecCondition_list),$(sudoUser) $(Service_ExecCondition_$(n)) >&3 2>&3; \
@@ -361,7 +376,7 @@ refuse-prefixes:
 
 # daemon exits 0 whatever its client does, so a oneshot command runs under a shell that records
 # its exit status, and start fails on a non-zero one unless the command has the - prefix
-exit-status-file = $(scratchDir)/$(unit).status
+exit-status-file = $(scratchDir)/$(state-name).status
 ifeq ($(Service_Type),oneshot)
   record-exit-status = /bin/sh -c '"$$@"; echo $$? > $(exit-status-file)' sh
 endif
@@ -383,15 +398,17 @@ endif
 # One shell runs the whole start, so that a failing ExecStartPre or an unmet ExecCondition can end it
 start: $(start-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Starting unit $(unit)
-	@rm -f $(exit-status-file)
+	@rm -f $(exit-status-file); echo 0 > $(exit-status-file)
+	$(condition-path-exists) \
 	$(exportEnvironment) \
 	$(exec-output) \
 	$(exec-condition) \
 	$(call exec-list,ExecStartPre) \
+	$(if $(record-exit-status),rm -f,echo log >) $(exit-status-file); \
 	$(launch) -- $(record-exit-status) $(defaultSignals) $(Service_ExecStart) || exit 1; \
 	$(check-exit-status) \
 	$(call exec-list,ExecStartPost) \
-	$(if $(filter yes,$(Service_RemainAfterExit)),$(touch) $(scratchDir)/$(unit).ran;) \
+	$(if $(filter yes,$(Service_RemainAfterExit)),$(touch) $(scratchDir)/$(state-name).ran;) \
 	true
 
 stop: daemon-pid=$(shell head -1 $(pidfile) 2>/dev/null)
@@ -403,7 +420,7 @@ stop: daemon-pid=$(shell head -1 $(pidfile) 2>/dev/null)
 stop: daemon-pid=$(shell head -1 $(pidfile) 2>/dev/null)
 stop: $(stop-deps)
 	@[ ! "$(SHYSTEMD_VERBOSE)" ] || echo Stopping unit $(unit)
-	$(rm) -f $(scratchDir)/$(unit).ran
+	$(rm) -f $(scratchDir)/$(state-name).ran
 	$(if $(Service_ExecStop_list),$(exportEnvironment) $(exec-output) export MAINPID=$(main-pid); $(call exec-list-all,ExecStop) true)
 ifeq ($(Service_Type),forking) 
         # service-managed pid file, daemon has already exited
@@ -423,7 +440,7 @@ else
 endif 
 	$(if $(Service_ExecStopPost_list),$(exportEnvironment) $(exec-output) $(call exec-list-all,ExecStopPost) true)
         # Tell jhournald to stop, then make it stop.
-	[ -f $(journal-pidfile) ] && $(sudoRoot) daemon -n jhournald-$(unit_prefix) -NUF $(journal-pidfile) --stop && sleep 0.1 || true
+	[ -f $(journal-pidfile) ] && $(sudoRoot) daemon -n jhournald-$(state-name) -NUF $(journal-pidfile) --stop && sleep 0.1 || true
 	[ -f $(journal-pidfile) ] && sleep 1 && $(sudoUser) pkill -TERM -F $(journal-pidfile) 2>/dev/null	|| true
 	[ -f $(journal-pidfile) ] && sleep 1 && $(sudoUser) pkill -TERM -F $(journal-pidfile) 2>/dev/null	|| true
 	[ -f $(journal-pidfile) ] && sleep 1 && $(sudoUser) pkill -TERM -F $(journal-pidfile) 2>/dev/null	|| true
@@ -451,13 +468,13 @@ start-%:
 # Set up resources that daemon will need to talk to jhournald or log files
 $(JHOURNALD_LOG_DIR):
 	mkdir -m1777 "$@"
-$(JHOURNALD_LOG_DIR)/$(unit_prefix).journal: $(JHOURNALD_LOG_DIR)
+$(JHOURNALD_LOG_DIR)/$(state-name).journal: $(JHOURNALD_LOG_DIR)
 	$(sudoUser) $(touch) $@
 	sudo chgrp ${SHYSTEMD_ADM_GROUP} $@ || true
 	sudo chmod 640 $@ || true
 
 ifndef DISABLE_JHOURNALD
-$(JHOURNALD_LOG_DIR)/$(unit_prefix).pipe: $(JHOURNALD_LOG_DIR)
+$(JHOURNALD_LOG_DIR)/$(state-name).pipe: $(JHOURNALD_LOG_DIR)
 	test -p $@ || $(sudoUser) $(mkfifo) $@
 ifeq ($(Service_Restart),always)
 start-journal: daemon-opts+=--respawn
@@ -466,18 +483,18 @@ endif
 ###############################################################################
 # Start the journal if it is not running - jhournald reads the output pipe, adds
 # a synthetic timestamp and pid, and writes to the .journal file.
-start-journal: $(JHOURNALD_LOG_DIR)/$(unit_prefix).$(journal_ext)
-	$(sudoUser) $(daemonCmd) -n jhournald-$(unit_prefix) -NUF $(journal-pidfile) --running || \
-	$(sudoUser) $(daemonCmd) -n jhournald-$(unit_prefix) -NUF $(journal-pidfile) $(daemon-opts) \
-	  --stdout=$(JHOURNALD_LOG_DIR)/jhournald-$(unit_prefix).stdout \
-	  --stderr=$(JHOURNALD_LOG_DIR)/jhournald-$(unit_prefix).stderr \
-	  -- ${SHYSTEMD_BIN_DIR}/jhournald --daemon-pidfile=$(pidfile) $(addprefix --name=,$(notdir $(first-word Service_ExecStart))) $(unit)
+start-journal: $(JHOURNALD_LOG_DIR)/$(state-name).$(journal_ext)
+	$(sudoUser) $(daemonCmd) -n jhournald-$(state-name) -NUF $(journal-pidfile) --running || \
+	$(sudoUser) $(daemonCmd) -n jhournald-$(state-name) -NUF $(journal-pidfile) $(daemon-opts) \
+	  --stdout=$(JHOURNALD_LOG_DIR)/jhournald-$(unit).stdout \
+	  --stderr=$(JHOURNALD_LOG_DIR)/jhournald-$(unit).stderr \
+	  -- ${SHYSTEMD_BIN_DIR}/jhournald --daemon-pidfile=$(pidfile) $(addprefix --name=,$(notdir $(first-word Service_ExecStart))) $(state-name)
 else
 ###############################################################################
 # Make sure we can make a log since the journals are turned off
-start-journal: $(JHOURNALD_LOG_DIR)/$(unit_prefix).log $(JHOURNALD_LOG_DIR)
+start-journal: $(JHOURNALD_LOG_DIR)/$(state-name).log $(JHOURNALD_LOG_DIR)
 	@true
-$(JHOURNALD_LOG_DIR)/$(unit_prefix).log: $(JHOURNALD_LOG_DIR)
+$(JHOURNALD_LOG_DIR)/$(state-name).log: $(JHOURNALD_LOG_DIR)
 	@$(sudoUser) sh -c 'date >> "$@"'
 endif # DISABLE_JHOURNALD
 
@@ -485,7 +502,7 @@ endif # DISABLE_JHOURNALD
 # Beware - private root support is incomplete and untested
 # Alternate pointer implementation idea: use a symlink and dereference with realpath
 ifndef SHYSTEMD_DRY_RUN
-privateRootPtr=$(scratchDir)/$(unit).privateRoot
+privateRootPtr=$(scratchDir)/$(state-name).privateRoot
 mk-private-root:
 	$(sudoRoot) mktemp -d $(SHYSTEMD_PRIVATE_TMP_ROOT).$(unit).XXXXXX > $(privateRootPtr)
 	$(sudoRoot) chown $(Service_User):$(Service_Group) $(shell head -1 $(privateRootPtr))

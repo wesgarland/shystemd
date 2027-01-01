@@ -32,16 +32,10 @@ function parseUnit()
 {
   local filename="$1"
   
-# Declare variables for use in specifier expansion
-  if [[ `dirname "$filename"` =~ (^[^@]*@)([^.]*) ]]; then
-    echo "unit_instance=${BASH_REMATCH[2]}"
-  fi
+# Variables for use in specifier expansion; service.mk defines unit_prefix and unit_instance
 cat <<EOF
 unit_filename="${filename}"
-ifdef unit_instance
-  unit_fullname=\$(unit).service
-else
-endif
+unit_fullname=\$(unit).service
 EOF
 
 # Drop-ins (<unit>.service.d/*.conf) are read after the unit file, in name order, and override it.
@@ -112,17 +106,18 @@ done \
       printf "%s\n" "${value}" \
         | sed \
           -e 's/\$/$$/g' \
-          -e 's/%I/$(unit_instance)/g' \
-          -e 's/%i/$(unescape $(unit_instance))/g' \
-          -e 's/%N/$(unit_fullname)/g' \
-          -e 's/%n/$(unescape $(unit_fullname))/g' \
-          -e 's/%P/$(unit_prefix)/g' \
-          -e 's/%p/$(unescape $(unit_prefix))/g' \
-          -e 's;%f;/$(unescape $(if $(unit_instance),$(unit_instance),$(unit_prefix)));g' \
+          -e $'s/%%/\x01/g' \
+          -e 's/%i/$(unit_instance)/g' \
+          -e 's/%I/$(call unescape,$(unit_instance))/g' \
+          -e 's/%n/$(unit_fullname)/g' \
+          -e 's/%N/$(unit)/g' \
+          -e 's/%p/$(unit_prefix)/g' \
+          -e 's/%P/$(call unescape,$(unit_prefix))/g' \
+          -e 's;%f;/$(call unescape,$(if $(unit_instance),$(unit_instance),$(unit_prefix)));g' \
           -e 's/%u/$(shell whoami)/g' \
           -e 's/%b/$(shell uuidgen)/g' \
           -e 's/%H/$(shell hostname)/g' \
           -e 's/%v/$(shell uname -r)/g' \
-          -e 's/%%/%/g'
+          -e $'s/\x01/%/g'
     done
 }

@@ -1,8 +1,25 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       reset-failed
-#             shystemd keeps no failed state or start-rate counters, so there is nothing to
-#             reset; accepted so that scripts written for systemd keep working
+#             forget that the given units failed, or every unit when none are given
 #
 # @author     Wes Garland, wes@distributive.network
 # @date       Dec 2026
 #
+
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
+missing=""
+
+resetFailed()
+{
+  if [[ "`unitState "$1"`" == inactive* ]]; then
+    echo "Failed to reset failed state of unit $1: Unit $1 not loaded." >&2
+    missing=1
+  else
+    unitMake "${1%.service}" reset-failed || missing=1
+  fi
+}
+
+[ ${#units[@]} -gt 0 ] || units=('*')
+forEachName resetFailed
+exit ${missing:-0}

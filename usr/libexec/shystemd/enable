@@ -1,7 +1,7 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       enable
-#             there is no boot to start units at, so enable only checks that the units exist; with
-#             --now it starts them
+#             link the given units, or unit files, into the .wants directories of the targets in their
+#             WantedBy=; with --now, start them too. There is no boot to start them at.
 #
 # @author     Wes Garland, wes@kingsds.network
 # @date       May 2022
@@ -10,6 +10,9 @@
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
 requireUnits
+changed=""
+unitsFromPaths
+[ ! "$changed" ] || ( . "${SHYSTEMD_LIBEXEC_DIR}"/daemon-reload ) || exit
 resolveUnits "to enable"
 
 for name in "${names[@]}"
@@ -24,6 +27,14 @@ do
   fi
 done
 
+linkUnits "${names[@]}" || exit
 [ "${SHYSTEMD_NOW}" ] || exit 0
-units=("${names[@]}")
+
+# A template can be enabled but not started
+units=()
+for name in "${names[@]}"
+do
+  [[ "$name" == *@.service ]] || units+=("$name")
+done
+[ ${#units[@]} -gt 0 ] || exit 0
 . "${SHYSTEMD_LIBEXEC_DIR}"/start

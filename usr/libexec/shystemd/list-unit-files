@@ -11,13 +11,16 @@
 
 TAB="`printf '\t'`"
 
-unitList="`matchingUnits`"
+unitList="$(
+  matchingUnits | while read -r unit
+  do
+    state="`$make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state`"
+    ! wantedState "$state" || echo "${unit}.service${TAB}${state}${TAB}-"
+  done
+)"
 (
   [ "${SHYSTEMD_NO_LEGEND}" ] || echo "UNIT FILE${TAB}STATE${TAB}VENDOR PRESET"
-  for unit in $unitList
-  do
-    echo "${unit}.service${TAB}`$make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state`${TAB}-"
-  done
+  echo "$unitList" | grep .
 ) | alignColumns
 
 [ "${SHYSTEMD_NO_LEGEND}" ] || printf '\n%s unit files listed.\n' "`echo "$unitList" | grep -c .`"

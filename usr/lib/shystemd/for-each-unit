@@ -128,7 +128,7 @@ isMasked()
 # Only units with a state file can be anything else.
 loadedUnits()
 {
-  local filename name
+  local filename name state
 
   for filename in "${SHYSTEMD_SCRATCH_DIR}"/*.{pid,ran,status}
   do
@@ -136,7 +136,8 @@ loadedUnits()
     [ -e "$filename" ] && [[ "$name" != journal-* ]] && unitNameFromState "${name%.*}"
   done | sort -u | while read -r name
   do
-    [[ "`unitState "$name"`" == inactive* ]] || echo "$name"
+    state="`unitState "$name"`"
+    [[ "$state" == inactive* ]] || ! wantedState loaded $state || echo "$name"
   done
 }
 
@@ -273,6 +274,88 @@ matchingUnits()
     [ -e "$filename" ] || [ -L "$filename" ] || continue
     matchesUnits "${filename##*/}" && echo "${filename##*/}"
   done | sed 's/\.service$//' | sort -u
+}
+
+# True when one of the words given is among the states asked for with --state, or when none were
+wantedState()
+{
+  local state
+
+  [ "${SHYSTEMD_STATES}" ] || return 0
+  for state in "$@"
+  do
+    [[ "${SHYSTEMD_STATES}," != *",${state},"* ]] || return 0
+  done
+  return 1
+}
+
+# Link units in the .wants directories of the targets which their WantedBy= names, and say so
+#
+# Arguments: full unit names, which exist. Sets $changed when a link was made.
+linkUnits()
+{
+  local name target dir="${SYSTEMD_CONF_ROOT}/system" link source sudo=""
+
+  [ -w "$dir" ] || [ "${SHYSTEMD_NO_SUDO}" ] || sudo="sudo"
+  for name in "$@"
+  do
+    source="`unitFile "$name"`"
+    for target in `$make -s unit="${name%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties \
+      | sed -n 's/^WantedBy=//p'`
+    do
+      if [[ "$name" == *@.service ]] && [[ "$target" != *@* ]]; then
+        echo "Failed to enable unit: Destination unit ${target} is a non-template unit." >&2
+        return 1
+      fi
+      link="${dir}/${target}.wants/${name}"
+      [ ! -L "$link" ] || continue
+      $sudo mkdir -p "${link%/*}" && $sudo ln -s "$source" "$link" || return 1
+      changed=1
+      [ "${SHYSTEMD_QUIET}" ] || echo "Created symlink ${link} -> ${source}." >&2
+    done
+  done
+}
+
+# Remove the links which linkUnits made, and say so
+#
+# Arguments: full unit names
+unlinkUnits()
+{
+  local name dir="${SYSTEMD_CONF_ROOT}/system" link sudo=""
+
+  [ -w "$dir" ] || [ "${SHYSTEMD_NO_SUDO}" ] || sudo="sudo"
+  for name in "$@"
+  do
+    for link in "${dir}"/*.wants/"$name"
+    do
+      [ -L "$link" ] || continue
+      $sudo rm -f "$link" || return 1
+      [ "${SHYSTEMD_QUIET}" ] || echo "Removed \"${link}\"." >&2
+    done
+  done
+}
+
+# Turn the paths of unit files in $units into unit names. A file from elsewhere is linked into the
+# directory with the units.
+unitsFromPaths()
+{
+  local i path dir="${SYSTEMD_CONF_ROOT}/system" sudo=""
+
+  [ -w "$dir" ] || [ "${SHYSTEMD_NO_SUDO}" ] || sudo="sudo"
+  for ((i=0; i < ${#units[@]}; i++))
+  do
+    path="${units[i]}"
+    [[ "$path" == /* ]] || continue
+    units[i]="${path##*/}"
+    [ ! -e "${dir}/${path##*/}" ] || continue
+    if [ ! -f "$path" ]; then
+      echo "Failed to enable unit: Unit file ${path} does not exist." >&2
+      exit 1
+    fi
+    $sudo ln -s "$path" "${dir}/${path##*/}" || exit 1
+    changed=1
+    [ "${SHYSTEMD_QUIET}" ] || echo "Created symlink ${dir}/${path##*/} -> ${path}." >&2
+  done
 }
 
 # True when a full unit name matches one of the patterns in $units, or when there are none

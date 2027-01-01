@@ -1,7 +1,6 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       reenable
-#             there is no boot to start units at, so reenable only checks that the units exist; with
-#             --now it restarts the ones that are running
+#             disable and then enable units; with --now, restart the ones that are running
 #
 # @author     Wes Garland, wes@distributive.network
 # @date       Dec 2026
@@ -10,5 +9,6 @@
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
 requireUnits
+( SHYSTEMD_NOW=""; . "${SHYSTEMD_LIBEXEC_DIR}"/disable 2>/dev/null )
 ( SHYSTEMD_NOW=""; . "${SHYSTEMD_LIBEXEC_DIR}"/enable ) || exit
 [ ! "${SHYSTEMD_NOW}" ] || . "${SHYSTEMD_LIBEXEC_DIR}"/try-restart

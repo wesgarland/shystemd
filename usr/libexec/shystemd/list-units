@@ -1,7 +1,7 @@
 # -*-  Mode: sh; tab-width: 8; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file         list-units
-#               shows the units shystemd can manage, in systemctl's layout; --no-legend
-#               leaves out the header and legend, --plain the leading marker column
+#               shows the units which are active or have failed, or with --all every unit, in
+#               systemctl's layout; --state selects units by state; --no-legend leaves out the header and legend, --plain the leading marker column
 #
 # @author       Wes Garland, wes@kingsds.network
 # @date         Feb 2022
@@ -14,7 +14,7 @@ marker="  "
 [ ! "${SHYSTEMD_PLAIN}" ] || marker=""
 
 # A template is not a unit, its instances are
-unitList="$(
+allUnits="$(
   {
     matchingUnits | grep -v '@$'
     loadedUnits | grep '@' | while read -r name
@@ -23,12 +23,18 @@ unitList="$(
     done
   } | sort -u
 )"
+unitList="$(
+  echo "$allUnits" | grep . | while read -r unit
+  do
+    line="`$make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk status | sed "s/^[^${TAB}]*/&.service/"`"
+    IFS="$TAB" read -r name load active sub description <<< "$line"
+    [ "$active" != inactive ] || [ "${SHYSTEMD_ALL}${SHYSTEMD_STATES}" ] || continue
+    ! wantedState "$load" "$active" "$sub" || echo "$line"
+  done
+)"
 (
   [ "${SHYSTEMD_NO_LEGEND}" ] || echo "UNIT${TAB}LOAD${TAB}ACTIVE${TAB}SUB${TAB}DESCRIPTION"
-  echo "$unitList" | grep . | while read -r unit
-  do
-    $make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk status | sed "s/^[^${TAB}]*/&.service/"
-  done
+  echo "$unitList" | grep .
 ) | alignColumns | sed "s/^/${marker}/"
 
 [ "${SHYSTEMD_NO_LEGEND}" ] && exit 0
@@ -38,6 +44,6 @@ LOAD   = Reflects whether the unit definition was properly loaded.
 ACTIVE = The high-level unit activation state, i.e. generalization of SUB.
 SUB    = The low-level unit activation state, values depend on unit type.
 
-`echo "$unitList" | grep -c .` loaded units listed.
+`echo "$unitList" | grep -c .` loaded units listed. Pass --all to see inactive units, too.
 To show all installed unit files use 'systemctl list-unit-files'.
 EOT

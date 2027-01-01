@@ -32,6 +32,7 @@ Emulate the querying of or sending control commands to the systemd manager.
   -h --help           Show this help
      --version        Show package version
      --failed         Same as --state=failed
+  -a --all            List inactive units too (list-units)
      --debug          Print what is being done
      --dry-run        Only print what would be done
      --no-pager       Do not pipe output into a pager
@@ -66,6 +67,7 @@ EOF
       export SHYSTEMD_PARALLELISM=1
       ;;
     state)
+      export SHYSTEMD_STATES="${SHYSTEMD_STATES},${OPTARG}"
       ;;
     s|signal)
       export SHYSTEMD_KILL_SIGNAL="${OPTARG#SIG}"
@@ -73,6 +75,7 @@ EOF
     no-reload)
       ;;
     failed)
+      export SHYSTEMD_STATES="${SHYSTEMD_STATES},failed"
       ;;
     now)
       export SHYSTEMD_NOW=1
@@ -107,6 +110,7 @@ EOF
       export SHYSTEMD_FULL=1
       ;;
     a|all)
+      export SHYSTEMD_ALL=1
       ;;
     no-legend)
       export SHYSTEMD_NO_LEGEND=1
@@ -145,7 +149,7 @@ do
   fi
 
   OPTIND=1
-  while getopts "hvlaqs:p:P:t:n:-:" OPTION;
+  while getopts "hvlaqfs:p:P:t:n:-:" OPTION;
   do
     if [ "$OPTION" = "-" ]; then
       if [[ "$OPTARG" =~ (^[a-z0-9-]+)=(.*) ]]; then
@@ -154,6 +158,17 @@ do
       else
         OPTION="${OPTARG}"
         OPTARG=""
+        case "$OPTION" in
+          state|signal|property|lines|type|parallelism)
+            # the value is the next argument
+            if [ $# -lt $OPTIND ]; then
+              echo "systemctl: option '--${OPTION}' requires an argument" >&2
+              exit 1
+            fi
+            OPTARG="${!OPTIND}"
+            OPTIND=$((OPTIND + 1))
+            ;;
+        esac
       fi
     fi
     processArg "$OPTION" "$OPTARG"

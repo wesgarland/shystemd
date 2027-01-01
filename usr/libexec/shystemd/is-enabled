@@ -1,7 +1,7 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       is-enabled
-#             print whether each given unit is enabled (it has an [Install] section), static,
-#             masked or not-found. Exit status: 0 when any of them is enabled or static, 4 when none
+#             print whether each given unit is enabled, disabled, indirect (an enabled template), static,
+#             masked or not-found. Exit status: 0 when any of them is enabled, indirect or static, 4 when none
 #             of them exists, otherwise 1
 #
 # @author     Wes Garland, wes@distributive.network
@@ -21,7 +21,7 @@ do
   if unitFile "$name" > /dev/null; then
     exists=1
     state="`$make -s unit="${name%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state`"
-    [ "$state" = masked ] || enabled=1
+    [ "$state" = masked ] || [ "$state" = disabled ] || enabled=1
   fi
   [ "${SHYSTEMD_QUIET}" ] || echo "$state"
 done

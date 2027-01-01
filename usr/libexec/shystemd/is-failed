@@ -1,7 +1,8 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       is-failed
 #             print the state of each given unit. Exit status: 0 when any of them has failed,
-#             4 when none of them exists, otherwise 1
+#             4 when none of them exists, otherwise 1. Without units, print degraded when any unit
+#             has failed (0), or running (1).
 #
 # @author     Wes Garland, wes@distributive.network
 # @date       Jan 2027
@@ -9,7 +10,16 @@
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-requireUnits
+# With no unit named, the question is whether any unit has failed
+if [ ${#units[@]} = 0 ]; then
+  SHYSTEMD_STATES=",failed"
+  state=running
+  [ ! "`loadedUnits`" ] || state=degraded
+  [ "${SHYSTEMD_QUIET}" ] || echo "$state"
+  [ "$state" = degraded ]
+  exit
+fi
+
 failed=""
 exists=""
 

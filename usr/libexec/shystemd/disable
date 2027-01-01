@@ -1,7 +1,6 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       disable
-#             there is no boot to start units at, so disable only checks that the units exist; with
-#             --now it stops them
+#             undo enable; with --now, stop the units too
 #
 # @author     Wes Garland, wes@kingsds.network
 # @date       May 2022
@@ -10,6 +9,12 @@
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
 requireUnits
+for ((i=0; i < ${#units[@]}; i++))
+do
+  [[ "${units[i]}" == /* ]] || continue
+  echo "Warning: Can't execute disable on the unit file path. Proceeding with the unit name." >&2
+  units[i]="${units[i]##*/}"
+done
 resolveUnits "to disable"
 
 for name in "${names[@]}"
@@ -19,6 +24,12 @@ do
   exit 1
 done
 
+unlinkUnits "${names[@]}" || exit
 [ "${SHYSTEMD_NOW}" ] || exit 0
-units=("${names[@]}")
+units=()
+for name in "${names[@]}"
+do
+  [[ "$name" == *@.service ]] || units+=("$name")
+done
+[ ${#units[@]} -gt 0 ] || exit 0
 . "${SHYSTEMD_LIBEXEC_DIR}"/stop

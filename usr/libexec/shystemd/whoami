@@ -7,6 +7,8 @@
 # @date       Dec 2026
 #
 
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
 [ ${#units[@]} -gt 0 ] || units=($PPID)
 status=0
 
@@ -21,7 +23,7 @@ do
       [ -f "$pidfile" ] || continue
       case "`basename "$pidfile"`" in journal-*) continue;; esac
       if [ "`head -1 "$pidfile" 2>/dev/null`" = "$p" ]; then
-        found="`basename "$pidfile" .pid`.service"
+        found="$(unitNameFromState "`basename "$pidfile" .pid`")"
         break
       fi
     done

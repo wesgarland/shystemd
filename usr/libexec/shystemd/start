@@ -10,7 +10,7 @@
 
 for arg in "${units[@]}"
 do
-  isGlob "$arg" || continue
+  isGlob "$arg" && [ ! "${SHYSTEMD_ALL}" ] || continue
   echo "Warning: systemctl start called with a glob pattern." >&2
   echo "Hint: unit globs expand to loaded units, so start will usually have no effect." >&2
   break

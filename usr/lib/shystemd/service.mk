@@ -188,8 +188,11 @@ unit-file = $(SYSTEMD_CONF_ROOT)/system/$(unit-source).service
 masked = $(shell [ "`readlink '$(unit-file)'`" = /dev/null ] && echo masked)
 load-state = $(if $(masked),masked,loaded)
 
-# Units with an [Install] section are enabled; enable and disable do nothing in shystemd
-enabled-state = $(if $(masked),masked,$(if $(Install_WantedBy),enabled,static))
+# A unit with an [Install] section is enabled when a target's .wants directory has a link to it; a
+# template is indirect when one of its instances is
+wants = $(wildcard $(SYSTEMD_CONF_ROOT)/system/*.wants/$(1).service)
+enabled-state = $(if $(masked),masked,$(if $(Install_WantedBy),$(or \
+  $(if $(call wants,$(unit)),enabled),$(if $(filter %@,$(unit)),$(if $(call wants,$(unit)*),indirect)),disabled),static))
 
 # Display unit status
 status:

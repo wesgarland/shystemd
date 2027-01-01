@@ -11,6 +11,17 @@
 
 status=""
 
+# A number is the process id of one of a unit's processes
+for ((i=0; i < ${#units[@]}; i++))
+do
+  [[ "${units[i]}" =~ ^[0-9]+$ ]] || continue
+  if ! ps -p "${units[i]}" > /dev/null; then
+    echo "Failed to open PID ${units[i]}: No such process" >&2
+    exit 1
+  fi
+  units[i]="$(units=("${units[i]}"); . "${SHYSTEMD_LIBEXEC_DIR}"/whoami)" || exit 4
+done
+
 showStatus()
 {
   if ! unitFile "$1" > /dev/null; then

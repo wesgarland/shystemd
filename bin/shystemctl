@@ -100,7 +100,10 @@ EOF
     t|type)
       [[ ",${OPTARG}," =~ ,service, ]] || { echo "shystemd manages only service units" >&2; exit 1; }
       ;;
-    l|full|a|all|no-wall|no-pager|no-block|no-legend|f|force)
+    l|full)
+      export SHYSTEMD_FULL=1
+      ;;
+    a|all|no-wall|no-pager|no-block|no-legend|f|force)
       echo "Warning: shystemd ignoring option ${OPTION}"
       ;;
     *)

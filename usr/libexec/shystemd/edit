@@ -1,0 +1,33 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       edit
+#             edit unit files with --full: open each in $SYSTEMD_EDITOR, $EDITOR, $VISUAL or
+#             vi, then reload the unit files
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+if [ ! "${SHYSTEMD_FULL}" ]; then
+  echo "shystemd edits whole unit files only: use edit --full" >&2
+  exit 1
+fi
+
+editor="${SYSTEMD_EDITOR:-${EDITOR:-${VISUAL:-vi}}}"
+dir="${SYSTEMD_CONF_ROOT}/system"
+
+for unit in "${units[@]}"
+do
+  unitFile="${dir}/${unit%.service}.service"
+
+  if [ ! -f "$unitFile" ]; then
+    echo "No unit file ${unitFile} to edit" >&2
+    exit 1
+  fi
+  if [ -w "$unitFile" ] || [ "${SHYSTEMD_NO_SUDO}" ]; then
+    $editor "$unitFile" || exit 1
+  else
+    SUDO_EDITOR="$editor" sudo -e "$unitFile" || exit 1
+  fi
+done
+
+. "${SHYSTEMD_LIBEXEC_DIR}"/daemon-reload

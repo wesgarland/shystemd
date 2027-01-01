@@ -1,0 +1,157 @@
+#! /bin/bash
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file         environment
+#
+#               Split the value of a unit's Environment= settings into assignments and print
+#               them as daemon -e arguments, quoted for the shell; with --export, as a shell
+#               export command instead.
+#
+#               The value is split as systemd does it: on whitespace which is not in single or
+#               double quotes. Quotes are removed, wherever they are in the word. The escape sequences
+#               are systemd's: \a \b \f \n \r \s (space) \t \v \\ \" \' \xHH \OOO \uHHHH \UHHHHHHHH.
+#               An assignment without a valid name is ignored, with a warning. An unfinished quote,
+#               an invalid escape sequence, or one for NUL, makes this program fail. $ is printed as
+#               it is; daemon expands it in its -e arguments.
+#
+#               GNU Make's $(shell) turns newlines into spaces, so a newline is printed as a
+#               reference to the shell variable shystemd_nl, which the --export command sets. That
+#               command must run first, in the same shell.
+#
+#               Usage: environment [--export] value
+#
+# @author       Wes Garland, wes@distributive.network
+# @date         Jan 2027
+#
+
+# Strings are handled byte by byte
+export LC_ALL=C
+
+shellQuote()
+{
+  local quoted="'${1//\'/\'\\\'\'}'"
+  local nlRef="'\"\$shystemd_nl\"'"
+  printf "%s" "${quoted//$'\n'/$nlRef}"
+}
+
+panic()
+{
+  echo "Invalid Environment= setting, $1: $value" >&2
+  exit 1
+}
+
+# Add bytes, given as numbers, to the word
+addBytes()
+{
+  local byte char
+  for byte in "$@"
+  do
+    [ "$byte" != 0 ] || panic "NUL is not allowed"
+    printf -v char '%03o' "$byte"
+    printf -v char "\\$char"
+    word+="$char"
+  done
+}
+
+# Add the UTF-8 encoding of a Unicode code point to the word
+addCodePoint()
+{
+  local cp="$1"
+  if   ((cp < 0x80)); then
+    addBytes $cp
+  elif ((cp < 0x800)); then
+    addBytes $((0xc0 | cp >> 6)) $((0x80 | cp & 0x3f))
+  elif ((cp >= 0xd800 && cp < 0xe000 || cp > 0x10ffff)); then
+    panic "invalid Unicode character"
+  elif ((cp < 0x10000)); then
+    addBytes $((0xe0 | cp >> 12)) $((0x80 | cp >> 6 & 0x3f)) $((0x80 | cp & 0x3f))
+  else
+    addBytes $((0xf0 | cp >> 18)) $((0x80 | cp >> 12 & 0x3f)) $((0x80 | cp >> 6 & 0x3f)) $((0x80 | cp & 0x3f))
+  fi
+}
+
+# Add the character that the escape sequence at the start of the argument stands for to the word.
+# Sets escapeLength, which does not count the backslash.
+addEscape()
+{
+  local char
+  escapeLength=1
+  if   [[ "$1" =~ ^[abfnrtv] ]]; then
+    printf -v char "\\${1:0:1}"
+    word+="$char"
+  elif [[ "$1" =~ ^[\\\"\'] ]]; then
+    word+="${1:0:1}"
+  elif [[ "$1" =~ ^s ]]; then
+    word+=" "
+  elif [[ "$1" =~ ^x([0-9A-Fa-f]{2}) ]]; then
+    escapeLength=3
+    addBytes $((16#${BASH_REMATCH[1]}))
+  elif [[ "$1" =~ ^([0-3][0-7]{2}) ]]; then
+    escapeLength=3
+    addBytes $((8#${BASH_REMATCH[1]}))
+  elif [[ "$1" =~ ^u([0-9A-Fa-f]{4}) ]] || [[ "$1" =~ ^U([0-9A-Fa-f]{8}) ]]; then
+    escapeLength=$((${#BASH_REMATCH[1]} + 1))
+    addCodePoint $((16#${BASH_REMATCH[1]}))
+  else
+    panic "invalid escape sequence \\${1:0:1}"
+  fi
+}
+
+# Add the word to the list of assignments
+endWord()
+{
+  [ "$inWord" ] || return
+  if [[ "$word" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+    assignments+=("$(shellQuote "$word")")
+  else
+    echo "Warning: invalid environment assignment, ignoring: $word" >&2
+  fi
+  word=""
+  inWord=""
+}
+
+export=""
+if [ "$1" = "--export" ]; then
+  export=1
+  shift
+fi
+
+value="$1"
+assignments=()
+word=""
+inWord=""
+quote=""
+for ((i=0; i < ${#value}; i++))
+do
+  c="${value:i:1}"
+  if [ "$c" = "\\" ]; then
+    addEscape "${value:i+1:9}"
+    i=$((i + escapeLength))
+    inWord=1
+  elif [ "$quote" ]; then
+    if [ "$c" = "$quote" ]; then
+      quote=""
+    else
+      word+="$c"
+    fi
+  elif [ "$c" = "'" ] || [ "$c" = '"' ]; then
+    quote="$c"
+    inWord=1
+  elif [[ "$c" = [[:space:]] ]]; then
+    endWord
+  else
+    word+="$c"
+    inWord=1
+  fi
+done
+[ ! "$quote" ] || panic "unfinished $quote"
+endWord
+
+if [ "$export" ]; then
+  echo 'shystemd_nl=$(printf "\n_"); shystemd_nl="${shystemd_nl%_}";'
+  [ ${#assignments[@]} = 0 ] || echo "export ${assignments[*]};"
+else
+  for assignment in "${assignments[@]}"
+  do
+    printf -- '-e %s ' "$assignment"
+  done
+fi

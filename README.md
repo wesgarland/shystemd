@@ -167,10 +167,18 @@ $SHYSTEMD_PREFIX/bin/shystemctl show-config hello   # what shystemd will run
 $SHYSTEMD_PREFIX/bin/shystemctl destroy             # kill everything this install started
 ```
 
+One `Environment=` setting can hold several assignments, separated by spaces. An assignment whose
+value has spaces in it needs quotes, as in systemd:
+```ini
+Environment=TZ=UTC LANG=C
+Environment="NODE_OPTIONS=--use-system-ca --max-old-space-size=4096"
+```
+
 Settings can be added to every unit from the environment, without editing the unit files (see
-Environment Variables):
+Environment Variables). The value is the same as in a unit file, including its quotes:
 ```bash
 Service_Environment="TZ=America/Toronto" systemctl start hello
+Service_Environment='"GREETING=Hello, world" TZ=UTC' systemctl start hello
 ```
 
 Settings can also come from files, as packages and installers usually supply them. Add to the
@@ -219,6 +227,12 @@ however they are relatively minor.
 - `$VAR` and `${VAR}` in `ExecStart` are expanded by the shell, from `Environment=` and
   `EnvironmentFile=`. Unlike systemd, `${VAR}` is split into words like `$VAR` unless quoted, and
   `$$` is the shell's process id rather than a literal `$`.
+- Quotes and escape sequences in `Environment=` work as they do in systemd, but a unit with an
+  invalid escape sequence or an unfinished quote does not start; systemd ignores that setting and
+  starts the unit.
+- `$NAME`, `${NAME}` and a leading `~` in the values of `Environment=` are expanded; systemd leaves
+  them as they are.
+- An empty `Environment=` does not discard the settings before it.
 
 ### shystemctl commands
 Command                | Description
@@ -282,7 +296,7 @@ Section     | Directive               | Notes
 [Service]   | User                    |
 [Service]   | Group                   |
 [Service]   | WorkingDirectory        |
-[Service]   | Environment             | may be repeated
+[Service]   | Environment             | may be repeated; assignments with spaces in them need quotes
 [Service]   | EnvironmentFile         | may be repeated; a leading `-` makes the file optional
 [Service]   | ExecReload              | used by `reload`; `$MAINPID` is the main process
 [Service]   | PIDFile                 | for `Type=forking`

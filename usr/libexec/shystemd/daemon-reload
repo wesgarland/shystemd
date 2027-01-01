@@ -19,10 +19,11 @@ mkdir -m1777 -p "${SYSTEMD_CONF_ROOT}"/shystemd-db/system
     parseUnit "${SYSTEMD_CONF_ROOT}/$file" > "${SYSTEMD_CONF_ROOT}/shystemd-db/$file.mk"
   done
 
-# Make dependencies
+# Make dependencies; masked units (links to /dev/null) have none
 (cd "${SYSTEMD_CONF_ROOT}/system" && ls >/dev/null && ls *.service 2>/dev/null)\
 | sed 's/\.service$//' \
 | while read unit
   do
+    [ "`readlink "${SYSTEMD_CONF_ROOT}/system/${unit}.service"`" = /dev/null ] && continue
     $make unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk deps
   done

@@ -1,0 +1,32 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       reload-or-restart
+#             reload the given units that have ExecReload=, and restart the others;
+#             units that are not running are started, except with SHYSTEMD_TRY set
+#             (try-reload-or-restart), which leaves them alone
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
+
+# forEachUnit runs reloadOrRestart in a subshell, so failures are noted in a file
+failed="`mktemp`"
+trap 'rm -f "$failed"' EXIT
+
+reloadOrRestart()
+{
+  local unit="$1"
+  local state=`$make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-active-state`
+
+  [ "${state%% *}" = "active" ] || [ ! "${SHYSTEMD_TRY}" ] || return 0
+  if [ "${state%% *}" = "active" ] \
+     && $make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties | grep -q '^ExecReload=.'; then
+    unitMake "$unit" reload
+  else
+    unitMake "$unit" restart
+  fi || echo "$unit" >> "$failed"
+}
+
+forEachUnit reloadOrRestart
+[ ! -s "$failed" ] || exit 1

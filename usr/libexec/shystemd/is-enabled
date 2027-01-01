@@ -1,6 +1,7 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       is-enabled
-#             print whether each given unit is enabled (it has an [Install] section) or static
+#             print whether each given unit is enabled (it has an [Install] section), static
+#             or masked; fail if any is masked
 #
 # @author     Wes Garland, wes@distributive.network
 # @date       Dec 2026
@@ -8,9 +9,17 @@
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
+# forEachUnit runs isEnabled in a subshell, so masked units are noted in a file
+masked="`mktemp`"
+trap 'rm -f "$masked"' EXIT
+
 isEnabled()
 {
-  $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state
+  local state=`$make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-enabled-state`
+
+  [ "${SHYSTEMD_QUIET}" ] || echo "$state"
+  [ "$state" != "masked" ] || echo "$1" >> "$masked"
 }
 
 forEachUnit isEnabled
+[ ! -s "$masked" ] || exit 1

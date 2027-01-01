@@ -1,0 +1,29 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       mask
+#             make the given units impossible to start: as with systemd, the unit file
+#             becomes a link to /dev/null. The real file is kept beside it as
+#             <unit>.service.masked for unmask. With --now, running units are stopped.
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+dir="${SYSTEMD_CONF_ROOT}/system"
+sudo=""
+[ -w "$dir" ] || [ "${SHYSTEMD_NO_SUDO}" ] || sudo="sudo"
+
+for unit in "${units[@]}"
+do
+  unit="${unit%.service}"
+  unitFile="${dir}/${unit}.service"
+
+  [ "`readlink "$unitFile"`" = /dev/null ] && continue
+  [ "${SHYSTEMD_NOW}" ] && [ -e "$unitFile" ] && $make unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk stop
+  if [ -e "$unitFile" ]; then
+    $sudo mv "$unitFile" "${unitFile}.masked" || exit 1
+  fi
+  $sudo ln -s /dev/null "$unitFile" || exit 1
+  echo "Created symlink ${unitFile} -> /dev/null."
+done
+
+. "${SHYSTEMD_LIBEXEC_DIR}"/daemon-reload

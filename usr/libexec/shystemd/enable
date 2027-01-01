@@ -1,6 +1,7 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       enable
-#             stub
+#             there is no boot to start units at, so enable does nothing; with --now it
+#             starts the units
 # @author     Wes Garland, wes@kingsds.network
 # @date       May 2022
 #
@@ -9,8 +10,7 @@
 
 enable()
 {
-  # we don't care about reboot behaviour
-  echo "$1" >/dev/null
+  [ ! "${SHYSTEMD_NOW}" ] || unitMake "$1" start
 }
 
 forEachUnit enable

@@ -1,0 +1,8 @@
+[Unit]
+Description=instance %i
+[Service]
+WorkingDirectory=/tmp
+ExecStart=/bin/sleep 911
+
+[Install]
+WantedBy=multi-user.target other.target

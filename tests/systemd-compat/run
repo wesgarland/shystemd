@@ -1,9 +1,9 @@
 #! /bin/bash
 #
 # @file     tests/systemd-compat/run
-#           Run shystemctl and jhournalctl through the commands in names, combinations and instances, and
-#           compare their exit codes and output with the answers/ which systemd 255 gave to the same
-#           commands. known-differences lists the commands whose answers differ on purpose.
+#           Run shystemctl and jhournalctl through the commands in names, combinations, instances and
+#           enabling, and compare their exit codes and output with the answers/ which systemd 255 gave to
+#           the same commands. known-differences lists the commands whose answers differ on purpose.
 #
 #           Usage: run [SCENARIO...]
 #
@@ -134,7 +134,7 @@ cd "$workDir/cwd" || exit 1
 touch dcp-x.service
 
 status=0
-[ "$1" ] || set -- names combinations instances
+[ "$1" ] || set -- names combinations instances enabling
 for scenario in "$@"
 do
   . "$here/$scenario" 2>&1 | sed 's/ *$//' > "$workDir/$scenario"

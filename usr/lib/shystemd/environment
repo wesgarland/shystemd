@@ -1,0 +1,95 @@
+#! /bin/bash
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file         environment
+#
+#               Split the value of a unit's Environment= settings into assignments and print
+#               them as daemon -e arguments, quoted for the shell; with --export, as a shell
+#               export command instead.
+#
+#               The value is split as systemd does it: on whitespace which is not in single or
+#               double quotes. Quotes are removed, wherever they are in the word. \\, \", \',
+#               \s (space), \t and \n are recognized. An assignment without a valid name is ignored,
+#               with a warning. An unfinished quote, or any other escape sequence, makes this
+#               program fail. $ is printed as it is; daemon expands it in its -e arguments.
+#
+#               Usage: environment [--export] value
+#
+# @author       Wes Garland, wes@distributive.network
+# @date         Jan 2027
+#
+
+shellQuote()
+{
+  printf "'%s'" "${1//\'/\'\\\'\'}"
+}
+
+panic()
+{
+  echo "Invalid Environment= setting, $1: $value" >&2
+  exit 1
+}
+
+# Add the word to the list of assignments
+endWord()
+{
+  [ "$inWord" ] || return
+  if [[ "$word" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+    assignments+=("$(shellQuote "$word")")
+  else
+    echo "Warning: invalid environment assignment, ignoring: $word" >&2
+  fi
+  word=""
+  inWord=""
+}
+
+export=""
+if [ "$1" = "--export" ]; then
+  export=1
+  shift
+fi
+
+value="$1"
+assignments=()
+word=""
+inWord=""
+quote=""
+for ((i=0; i < ${#value}; i++))
+do
+  c="${value:i:1}"
+  if [ "$c" = "\\" ]; then
+    i=$((i + 1))
+    case "${value:i:1}" in
+      \\|\"|\') word+="${value:i:1}" ;;
+      s)        word+=" " ;;
+      t)        word+=$'\t' ;;
+      n)        word+=$'\n' ;;
+      *)        panic "unknown escape sequence \\${value:i:1}" ;;
+    esac
+    inWord=1
+  elif [ "$quote" ]; then
+    if [ "$c" = "$quote" ]; then
+      quote=""
+    else
+      word+="$c"
+    fi
+  elif [ "$c" = "'" ] || [ "$c" = '"' ]; then
+    quote="$c"
+    inWord=1
+  elif [[ "$c" = [[:space:]] ]]; then
+    endWord
+  else
+    word+="$c"
+    inWord=1
+  fi
+done
+[ ! "$quote" ] || panic "unfinished $quote"
+endWord
+
+if [ "$export" ]; then
+  [ ${#assignments[@]} = 0 ] || echo "export ${assignments[*]};"
+else
+  for assignment in "${assignments[@]}"
+  do
+    printf -- '-e %s ' "$assignment"
+  done
+fi

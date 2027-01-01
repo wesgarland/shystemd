@@ -87,7 +87,12 @@ endif
 
 # Basic Parameters to start / monitor services
 launch = $(daemon) -D$(Service_WorkingDirectory)
-launch += $(foreach assignment, $(Service_Environment),-e "$(assignment)")
+ifdef Service_Environment
+  # the value as one shell argument, for the environment program to split
+  environmentArg = '$(subst ','\'',$(Service_Environment))'
+  start-deps += environment
+  launch += $(shell "$(SHYSTEMD_LIB_DIR)"/environment $(environmentArg) 2>/dev/null)
+endif
 ifdef Service_EnvironmentFile
   start-deps += environment-files
   launch += $(shell "$(SHYSTEMD_LIB_DIR)"/environment-file $(Service_EnvironmentFile) 2>/dev/null)
@@ -202,6 +207,12 @@ not-exists:
 endif #Unit_ConditionPathExists
 
 ###############################################################################
+# Block starting if Service_Environment can't be split into assignments
+.PHONY: environment
+environment:
+	@"$(SHYSTEMD_LIB_DIR)"/environment $(environmentArg) > /dev/null
+
+###############################################################################
 # Block starting if a required file in Service_EnvironmentFile is missing
 environment-files:
 	@"$(SHYSTEMD_LIB_DIR)"/environment-file $(Service_EnvironmentFile) > /dev/null
@@ -215,7 +226,7 @@ environment-files:
 # ExecStart's $VAR and ${VAR} are expanded by the shell running this rule, with the unit's
 # Environment= and EnvironmentFile= exported first so that they take the unit's values, as
 # systemd does.
-exportEnvironment = $(if $(Service_Environment),export $(foreach assignment,$(Service_Environment),'$(assignment)');)
+exportEnvironment = $(if $(Service_Environment),$(shell "$(SHYSTEMD_LIB_DIR)"/environment --export $(environmentArg) 2>/dev/null))
 ifdef Service_EnvironmentFile
   exportEnvironment += $(shell "$(SHYSTEMD_LIB_DIR)"/environment-file --export $(Service_EnvironmentFile) 2>/dev/null)
 endif

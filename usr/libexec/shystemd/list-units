@@ -8,7 +8,7 @@
 
 TAB="`echo -e '\x09'`"
 
-set -- $args
+set -- "${units[@]}"
 (cd "${SYSTEMD_CONF_ROOT}/system" && ls >/dev/null && ls ${1:-*}.service 2>/dev/null) > /tmp/shystemd-list-units.$$
 sed 's/\.service$//' < /tmp/shystemd-list-units.$$ \
 | (

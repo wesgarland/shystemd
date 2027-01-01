@@ -1,0 +1,10 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       reenable
+#             enable does nothing in shystemd, so neither does reenable; with --now it
+#             restarts the units that are running
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Dec 2026
+#
+
+[ ! "${SHYSTEMD_NOW}" ] || . "${SHYSTEMD_LIBEXEC_DIR}"/try-restart

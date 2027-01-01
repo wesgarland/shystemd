@@ -129,6 +129,18 @@ Group=`id -gn`/" "$unit" > "$unitDir/${unit##*/}"
 done
 ln -s /dev/null "$unitDir/masked.service"
 
+# start returns while the unit runs, even when stdin is a socket, as it is under a test harness
+if command -v python3 > /dev/null; then
+  python3 -c 'if True:
+    import socket, subprocess, sys
+    a, b = socket.socketpair()
+    try:
+      sys.exit(subprocess.run(sys.argv[1:], stdin=b, timeout=20).returncode)
+    except subprocess.TimeoutExpired:
+      sys.exit("start did not return with a socket for stdin")
+  ' "$systemctl" start other || exit 1
+fi
+
 # A file which a pattern must not match: patterns are about units
 cd "$workDir/cwd" || exit 1
 touch dcp-x.service

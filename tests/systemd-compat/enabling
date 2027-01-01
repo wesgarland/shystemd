@@ -84,3 +84,18 @@ pid="$("$systemctl" show -p MainPID --value other)"
 echo "status PID: $? `grep -c "other.service - other" "$workDir/status"`"
 r status -n0 1999999999
 r cat 1999999999
+echo "# new and changed unit files"
+unitDir="$("$systemctl" show -p FragmentPath --value other)"
+unitDir="${unitDir%/*}"
+sed 's/^Description=.*/Description=first/' "$unitDir/other.service" > "$unitDir/newcomer.service"
+r is-active newcomer
+r start newcomer
+r is-active newcomer
+r show -p Description --value newcomer
+sed 's/^Description=.*/Description=second/' "$unitDir/other.service" > "$unitDir/newcomer.service"
+r show -p Description --value newcomer
+q daemon-reload
+r show -p Description --value newcomer
+q stop newcomer
+rm "$unitDir/newcomer.service"
+q daemon-reload

@@ -75,3 +75,10 @@
 status PID: 0 1
 1 | status -n0 1999999999 |  | Failed to open PID 1999999999: No such process
 1 | cat 1999999999 |  | No files found for 1999999999.service.
+# new and changed unit files
+3 | is-active newcomer | inactive |
+0 | start newcomer |  |
+0 | is-active newcomer | active |
+0 | show -p Description --value newcomer | first |
+0 | show -p Description --value newcomer | first |
+0 | show -p Description --value newcomer | second |

@@ -409,6 +409,19 @@ ifeq ($(findstring -,$(Service_ExecStart_prefix)),)
 endif
 endif
 
+# daemon returns before it has written its pidfile and run the unit's command. Wait for the command's
+# process, so that the unit is active when start returns, or for the log to say that it has come and gone.
+# The 5 second limit is for a command which was gone at once and has no log to say so.
+ifeq ($(filter oneshot forking,$(Service_Type)),)
+  log-start = logStart=`cat $(unit-log) 2>/dev/null | wc -c`;
+  wait-for-process = tries=0; while [ $$tries -lt 100 ]; do \
+    daemonPid=`head -1 $(pidfile) 2>/dev/null`; \
+    if [ "$$daemonPid" ] && pgrep -P "$$daemonPid" >/dev/null; then break; fi; \
+    if tail -c +$$((logStart + 1)) $(unit-log) 2>/dev/null \
+      | grep -qE 'client \(pid [0-9]*\) (exited|killed)'; then break; fi; \
+    tries=$$((tries + 1)); sleep 0.05; done;
+endif
+
 # One shell runs the whole start, so that a failing ExecStartPre or an unmet ExecCondition can end it.
 # As under systemd, the unit's stdin is /dev/null. When it is a socket, daemon takes its parent for inetd
 # and does not go into the background.
@@ -421,8 +434,10 @@ start: $(start-deps)
 	$(exec-condition) \
 	$(call exec-list,ExecStartPre) \
 	$(if $(record-exit-status),rm -f,echo log >) $(exit-status-file); \
+	$(log-start) \
 	< /dev/null $(launch) -- $(record-exit-status) $(defaultSignals) $(Service_ExecStart) || exit 1; \
 	$(check-exit-status) \
+	$(wait-for-process) \
 	$(call exec-list,ExecStartPost) \
 	$(if $(filter yes,$(Service_RemainAfterExit)),$(touch) $(scratchDir)/$(state-name).ran;) \
 	true

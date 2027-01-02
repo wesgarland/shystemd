@@ -141,6 +141,13 @@ if command -v python3 > /dev/null; then
   ' "$systemctl" start other || exit 1
 fi
 
+# Journals are for their owner and the group which reads logs
+mode="$(ls -l "$SHYSTEMD_PREFIX/shystemd-journals/other.journal" | cut -c1-10)"
+if [ "$mode" != "-rw-r-----" ]; then
+  echo "other.journal has mode '$mode'"
+  exit 1
+fi
+
 # A file which a pattern must not match: patterns are about units
 cd "$workDir/cwd" || exit 1
 touch dcp-x.service

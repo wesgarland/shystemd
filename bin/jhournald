@@ -96,8 +96,10 @@ done
 shift $[ $OPTIND - 1 ]
 unit="$1"
 
-mkdir -m1777 -p "${JHOURNALD_LOG_DIR}" 2>/dev/null
-[ -d "${JHOURNALD_LOG_DIR}" ] || sudo mkdir -m1777 -p "${JHOURNALD_LOG_DIR}" 
+if [ ! -d "${JHOURNALD_LOG_DIR}" ]; then
+  echo "jhournald: ${JHOURNALD_LOG_DIR}: no such directory" >&2
+  exit 1
+fi
 
 
 # Pipe protocol:

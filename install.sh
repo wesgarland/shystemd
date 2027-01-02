@@ -119,8 +119,11 @@ cat > "${SHYSTEMD_PREFIX}/etc/shystemd/local-env.incl" <<EOF1
 [ "\${SHYSTEMD_PREFIX}" ] || SHYSTEMD_PREFIX="${SHYSTEMD_PREFIX}"
 export JHOURNALD_LOG_DIR="${JHOURNALD_LOG_DIR}"
 EOF1
-echo mkdir -m1777 -p "${JHOURNALD_LOG_DIR}"
-mkdir -m1777 -p "${JHOURNALD_LOG_DIR}"
+# A directory which the caller chose and which exists stays as it is
+if [ ! -d "${JHOURNALD_LOG_DIR}" ] || [ ! "${callerJournalDir}" ]; then
+  echo "Making ${JHOURNALD_LOG_DIR} for group ${SHYSTEMD_ADM_GROUP}"
+  usr/lib/shystemd/make-journal-dir "${JHOURNALD_LOG_DIR}" "${SHYSTEMD_ADM_GROUP}"
+fi
 
 if [ "${LAYOUT}" = "LSB" ]; then
   xcopy usr "${SHYSTEMD_PREFIX}"

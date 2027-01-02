@@ -411,4 +411,5 @@ unit files; this is expected to be useful for CI systems.
 | SHYSTEMD_DRY_RUN            | Try (!!) not to do anything with side effects, print those commands instead
 | SHYSTEMD_NO_SUDO            | Don't try to sudo when shystemd needs more permissions
 | DISABLE_JHOURNALD           | Don't use jhournald, write stdout/stderr directly to logs w/o timestamps etc
+| SHYSTEMD_ADM_GROUP          | The group which can read journals: `shystemd-journal`, `adm` or `systemd-journal`, whichever exists first; `admin` on macOS
 | JHOURNALD_LOG_DIR           | Directory where logs and/or journals are stored

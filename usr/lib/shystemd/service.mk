@@ -483,11 +483,9 @@ start-%:
 ###############################################################################
 # Set up resources that daemon will need to talk to jhournald or log files
 $(JHOURNALD_LOG_DIR):
-	mkdir -m1777 "$@"
+	"${SHYSTEMD_LIB_DIR}"/make-journal-dir "$@" "${SHYSTEMD_ADM_GROUP}"
 $(JHOURNALD_LOG_DIR)/$(state-name).journal: $(JHOURNALD_LOG_DIR)
-	$(sudoUser) $(touch) $@
-	sudo chgrp ${SHYSTEMD_ADM_GROUP} $@ || true
-	sudo chmod 640 $@ || true
+	$(sudoUser) sh -c 'umask 027; : >> "$@"'
 
 ifndef DISABLE_JHOURNALD
 $(JHOURNALD_LOG_DIR)/$(state-name).pipe: $(JHOURNALD_LOG_DIR)

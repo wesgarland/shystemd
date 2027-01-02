@@ -113,7 +113,7 @@ if [ "$1" = "--record" ]; then
   exit
 fi
 
-export SHYSTEMD_PREFIX="$workDir/root" DISABLE_JHOURNALD=1
+export SHYSTEMD_PREFIX="$workDir/root" DISABLE_JHOURNALD="${DISABLE_JHOURNALD-1}"
 systemctl="$SHYSTEMD_PREFIX/bin/shystemctl"
 journalctl="$SHYSTEMD_PREFIX/bin/jhournalctl"
 trap '"$systemctl" destroy > /dev/null 2>&1' EXIT
@@ -139,6 +139,30 @@ if command -v python3 > /dev/null; then
     except subprocess.TimeoutExpired:
       sys.exit("start did not return with a socket for stdin")
   ' "$systemctl" start other || exit 1
+fi
+
+# A unit is active as soon as start returns, however slow daemon is. macOS does not preload libraries into
+# the programs which scripts run.
+if [ "`uname -s`" = Linux ]; then
+  mkdir "$workDir/slow"
+  cc -shared -fPIC -o "$workDir/slow/slow-fork.so" "$here/slow-fork.c" -ldl || exit 1
+  cat > "$workDir/slow/daemon" <<EOF
+#! /bin/sh
+LD_PRELOAD="$workDir/slow/slow-fork.so" exec "`command -v daemon`" "\$@"
+EOF
+  chmod 755 "$workDir/slow/daemon"
+  PATH="$workDir/slow:$PATH" "$systemctl" start dcp-a || exit 1
+  if [ "$("$systemctl" is-active dcp-a)" != active ]; then
+    echo "a unit is not active when start returns"
+    exit 1
+  fi
+fi
+
+# Journals are for their owner and the group which reads logs
+mode="$(ls -l "$SHYSTEMD_PREFIX/shystemd-journals/other.journal" | cut -c1-10)"
+if [ "$mode" != "-rw-r-----" ]; then
+  echo "other.journal has mode '$mode'"
+  exit 1
 fi
 
 # A file which a pattern must not match: patterns are about units

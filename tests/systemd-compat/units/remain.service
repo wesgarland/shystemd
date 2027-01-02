@@ -5,4 +5,4 @@ Description=remain
 WorkingDirectory=/tmp
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/true
+ExecStart=/usr/bin/true

@@ -185,7 +185,7 @@ failed = $(if $(findstring -,$(Service_ExecStart_prefix)),,$(filter-out 0,$(shel
   else tail -n 50 $(unit-log) 2>/dev/null \
     | sed -n -e 's/.*client (pid [0-9]*) exited with \([0-9]*\) status, .*/\1/p' \
              -e 's/.*client (pid [0-9]*) killed by signal \([0-9]*\), .*/signal-\1/p' \
-    | tail -n 1 | sed -e 's/^signal-\(1\|2\|13\|15\)$$/0/'; fi)))
+    | tail -n 1 | sed -E 's/^signal-(1|2|13|15)$$/0/'; fi)))
 unit-log = $(if $(filter journal,$(Service_StandardOutput)),$(if $(filter oneshot forking,$(Service_Type)),/dev/null,$(JHOURNALD_LOG_DIR)/$(state-name).$(if $(filter log,$(journal_ext)),log,journal)),/dev/null)
 
 # A masked unit's file is a link to /dev/null (shystemctl mask)
@@ -409,6 +409,19 @@ ifeq ($(findstring -,$(Service_ExecStart_prefix)),)
 endif
 endif
 
+# daemon returns before it has written its pidfile and run the unit's command. Wait for the command's
+# process, so that the unit is active when start returns, or for the log to say that it has come and gone.
+# The 5 second limit is for a command which was gone at once and has no log to say so.
+ifeq ($(filter oneshot forking,$(Service_Type)),)
+  log-start = logStart=`cat $(unit-log) 2>/dev/null | wc -c`;
+  wait-for-process = tries=0; while [ $$tries -lt 100 ]; do \
+    daemonPid=`head -1 $(pidfile) 2>/dev/null`; \
+    if [ "$$daemonPid" ] && pgrep -P "$$daemonPid" >/dev/null; then break; fi; \
+    if tail -c +$$((logStart + 1)) $(unit-log) 2>/dev/null \
+      | grep -qE 'client \(pid [0-9]*\) (exited|killed)'; then break; fi; \
+    tries=$$((tries + 1)); sleep 0.05; done;
+endif
+
 # One shell runs the whole start, so that a failing ExecStartPre or an unmet ExecCondition can end it.
 # As under systemd, the unit's stdin is /dev/null. When it is a socket, daemon takes its parent for inetd
 # and does not go into the background.
@@ -421,8 +434,10 @@ start: $(start-deps)
 	$(exec-condition) \
 	$(call exec-list,ExecStartPre) \
 	$(if $(record-exit-status),rm -f,echo log >) $(exit-status-file); \
+	$(log-start) \
 	< /dev/null $(launch) -- $(record-exit-status) $(defaultSignals) $(Service_ExecStart) || exit 1; \
 	$(check-exit-status) \
+	$(wait-for-process) \
 	$(call exec-list,ExecStartPost) \
 	$(if $(filter yes,$(Service_RemainAfterExit)),$(touch) $(scratchDir)/$(state-name).ran;) \
 	true
@@ -483,11 +498,9 @@ start-%:
 ###############################################################################
 # Set up resources that daemon will need to talk to jhournald or log files
 $(JHOURNALD_LOG_DIR):
-	mkdir -m1777 "$@"
+	"${SHYSTEMD_LIB_DIR}"/make-journal-dir "$@" "${SHYSTEMD_ADM_GROUP}"
 $(JHOURNALD_LOG_DIR)/$(state-name).journal: $(JHOURNALD_LOG_DIR)
-	$(sudoUser) $(touch) $@
-	sudo chgrp ${SHYSTEMD_ADM_GROUP} $@ || true
-	sudo chmod 640 $@ || true
+	$(sudoUser) sh -c 'umask 027; : >> "$@"'
 
 ifndef DISABLE_JHOURNALD
 $(JHOURNALD_LOG_DIR)/$(state-name).pipe: $(JHOURNALD_LOG_DIR)

@@ -8,7 +8,7 @@
 #ifdef SUPPORT_GETDATE
 # define _GNU_SOURCE
 #endif
-#define _XOPEN_SOURCE 500
+#define _XOPEN_SOURCE 600
 #include <time.h>
 #include <string.h>
 #include <stdio.h>

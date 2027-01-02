@@ -41,6 +41,8 @@ elif grep -q '^adm:' /etc/group; then
   export SHYSTEMD_ADM_GROUP=adm
 elif grep -q '^systemd-journal:' /etc/group; then
   export SHYSTEMD_ADM_GROUP=systemd-journal
+elif [ "`uname -s`" = Darwin ]; then
+  export SHYSTEMD_ADM_GROUP=admin
 elif grep -q '^wheel:' /etc/group; then
   export SHYSTEMD_ADM_GROUP=wheel
 else

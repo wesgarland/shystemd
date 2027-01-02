@@ -1,0 +1,16 @@
+#! /bin/sh
+# @file       make-journal-dir
+#             make the directory for logs and journals. Any service's user can create files in it and
+#             only a file's owner can delete it (sticky). Its files belong to the group which reads logs
+#             (setgid), when the caller may give the directory to that group: root, or a member of it.
+#
+#             Usage: make-journal-dir DIRECTORY GROUP
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Jan 2027
+#
+
+mkdir -p "$1" && chmod 1777 "$1" || exit
+if chgrp "$2" "$1" 2>/dev/null; then
+  chmod g+s "$1"
+fi

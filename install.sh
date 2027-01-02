@@ -58,7 +58,7 @@ xcopy()
   find "$src" -type f \
   | egrep -v '~$' \
   | $tar -cf - -T - \
-  | (cd "$target" && $tar --overwrite --no-same-owner --no-same-permissions -xf -)
+  | (cd "$target" && $tar ${tarOverwrite} --no-same-owner --no-same-permissions -xf -)
 }
 
 # Main Program Entry Point
@@ -80,6 +80,7 @@ fi
 # Ensure we have the necessary prequisites
 locate gmake && make=gmake || make=make
 locate gtar  && tar=gtar   || tar=tar
+$tar --version 2>/dev/null | grep -q GNU && tarOverwrite="--overwrite" || tarOverwrite=""
 
 assertLocate daemon
 assertLocate $make
@@ -118,8 +119,11 @@ cat > "${SHYSTEMD_PREFIX}/etc/shystemd/local-env.incl" <<EOF1
 [ "\${SHYSTEMD_PREFIX}" ] || SHYSTEMD_PREFIX="${SHYSTEMD_PREFIX}"
 export JHOURNALD_LOG_DIR="${JHOURNALD_LOG_DIR}"
 EOF1
-echo mkdir -m1777 -p "${JHOURNALD_LOG_DIR}"
-mkdir -m1777 -p "${JHOURNALD_LOG_DIR}"
+# A directory which the caller chose and which exists stays as it is
+if [ ! -d "${JHOURNALD_LOG_DIR}" ] || [ ! "${callerJournalDir}" ]; then
+  echo "Making ${JHOURNALD_LOG_DIR} for group ${SHYSTEMD_ADM_GROUP}"
+  usr/lib/shystemd/make-journal-dir "${JHOURNALD_LOG_DIR}" "${SHYSTEMD_ADM_GROUP}"
+fi
 
 if [ "${LAYOUT}" = "LSB" ]; then
   xcopy usr "${SHYSTEMD_PREFIX}"
@@ -129,9 +133,9 @@ if [ "${LAYOUT}" = "LSB" ]; then
 EOF2
 else # BSD layout
   cd usr
-  xcopy * "${SHYSTEMD_PREFIX}"
+  xcopy . "${SHYSTEMD_PREFIX}"
   cd ..
-  cat > "${SHYSTEMD_PREFIX}/etc/shystem/local-env.incl" <<EOF3
+  cat >> "${SHYSTEMD_PREFIX}/etc/shystemd/local-env.incl" <<EOF3
   export SHYSTEMD_LIB_DIR="${SHYSTEMD_PREFIX}/lib/shystemd"
   export SHYSTEMD_LIBEXEC_DIR="${SHYSTEMD_PREFIX}/libexec/shystemd"
 EOF3

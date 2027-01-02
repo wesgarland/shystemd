@@ -3,4 +3,4 @@ Description=fails
 [Service]
 WorkingDirectory=/tmp
 Type=oneshot
-ExecStart=/bin/false
+ExecStart=/usr/bin/false

@@ -113,7 +113,7 @@ if [ "$1" = "--record" ]; then
   exit
 fi
 
-export SHYSTEMD_PREFIX="$workDir/root" DISABLE_JHOURNALD=1
+export SHYSTEMD_PREFIX="$workDir/root" DISABLE_JHOURNALD="${DISABLE_JHOURNALD-1}"
 systemctl="$SHYSTEMD_PREFIX/bin/shystemctl"
 journalctl="$SHYSTEMD_PREFIX/bin/jhournalctl"
 trap '"$systemctl" destroy > /dev/null 2>&1' EXIT

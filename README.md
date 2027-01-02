@@ -100,7 +100,8 @@ root via the `SHYSTEMD_PREFIX` environment variable.
 	- Ubuntu: `sudo apt-get install daemon`
 	- Mac Homebrew: `brew install daemon`
 	- Source Code: https://github.com/raforg/daemon
-- typical OS utilities, usually part of default install on macOS, Ubuntu, etc
+- typical OS utilities, usually part of default install on macOS, Ubuntu, etc (the bash 3.2, make 3.81
+  and BSD tools which macOS has are enough)
 	- pkill (procps package)
 	- grep
 	- sed
@@ -380,7 +381,8 @@ Other directives are read and ignored.
 `tests/systemd-compat/run` gives about 350 commands to shystemd and compares their exit codes and output
 with the answers that systemd 255 gave, which are recorded in `tests/systemd-compat/answers`. The
 differences that are intended are listed in `known-differences`; any other makes it fail. It installs
-shystemd in a temporary directory and runs as an ordinary user.
+shystemd in a temporary directory and runs as an ordinary user. Set `DISABLE_JHOURNALD=` to run
+it with `jhournald`, which it leaves out otherwise.
 
 ## Environment Variables
 

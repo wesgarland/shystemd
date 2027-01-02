@@ -3,4 +3,4 @@ Description=quick
 
 [Service]
 WorkingDirectory=/tmp
-ExecStart=/bin/false
+ExecStart=/usr/bin/false

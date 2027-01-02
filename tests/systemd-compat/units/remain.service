@@ -1,0 +1,8 @@
+[Unit]
+Description=remain
+
+[Service]
+WorkingDirectory=/tmp
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true

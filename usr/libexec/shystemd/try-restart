@@ -10,9 +10,7 @@
 
 tryRestart()
 {
-  local state=`$make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-active-state`
-
-  [ "${state%% *}" != "active" ] || unitMake "$1" restart
+  [[ "`unitState "$1.service"`" != active* ]] || unitMake "$1" restart
 }
 
-forEachUnit tryRestart
+forEachJob try-restart tryRestart

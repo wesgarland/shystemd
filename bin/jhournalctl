@@ -61,7 +61,7 @@ EOF
       echo "systemd 000"
       echo "shystemd=1.0.0"
       ;;
-    u)
+    u|unit)
       units+=("$OPTARG")
       ;;
     e|pager-end)
@@ -106,11 +106,11 @@ EOF
       echo "Warning: jhournalctl ignoring option ${OPTION}"
       ;;
     \?)
-      exit 114
+      exit 1
       ;;
     *)
       echo "Unrecognized option: ${OPTION}" >&2
-      exit 114
+      exit 1
       ;;
   esac  
 }
@@ -157,33 +157,49 @@ function merge()
   fi
 }
 
-# Figure out which log files
+# Figure out which log files. As with journalctl, glob patterns stand for the units that have logs.
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
-echoAlways()
+loadedUnits()
 {
-  echo "${JHOURNALD_LOG_DIR}/${1}.${log_ext}"
+  local log
+
+  for log in "${JHOURNALD_LOG_DIR}"/*.${log_ext}
+  do
+    log="${log##*/}"
+    unitNameFromState "${log%.${log_ext}}"
+  done
 }
-echoIfExists()
-{
-  log="${JHOURNALD_LOG_DIR}/${1}.${log_ext}"
-  [ -e "$log" ] && echo "$log"
-}
-[ "$units" ] || units='*'
-allLogs=($(forEachUnit echoAlways))
-existLogs=($(forEachUnit echoIfExists))
+[ ${#units[@]} -gt 0 ] || units=('*')
+resolveUnits
+allLogs=()
+existLogs=()
 rangeLogs=()
+for name in "${names[@]}"
+do
+  log="${JHOURNALD_LOG_DIR}/`stateName "$name"`.${log_ext}"
+  allLogs+=("$log")
+  [ ! -e "$log" ] || existLogs+=("$log")
+done
 
 if [ ${#allLogs[@]} = 0 ]; then
-  echo 'Failed to add filter for units: No data available'
+  echo 'Failed to add filter for units: No data available' >&2
   exit 1
+fi
+if [ ${#existLogs[@]} = 0 ] && [ ! "$follow" ]; then
+  echo "-- No entries --"
+  exit 0
 fi
 
 . "${SHYSTEMD_LIB_DIR}"/parse-date
 
 if [ "${log_ext}" = "log" ] && ( [ "${since}" ] || [ "${until}" ] ); then
-  error "--since and --until need jhournald; logs have no timestamps when DISABLE_JHOURNALD is set"
+  error "--since and --until need jhournald; logs have no timestamps when DISABLE_JHOURNALD is set" >&2
   exit 1
 fi
+
+# A bad date must be found here: in the pipeline below, its exit status would be lost
+[ ! "${since}" ] || parseDate "${since}" > /dev/null || exit 1
+[ ! "${until}" ] || parseDate "${until}" > /dev/null || exit 1
 
 # Extract the ranges described in the command line options from the log files and merge them
 (
@@ -198,10 +214,10 @@ fi
     [ "${until}" ] && rfOpts+=" -u `parseDate \"${until}\"`"
     [ "${since}" ] && [ ! "${until}" ] && rfOpts+=" -nu $[ 2 ** 62 ]"
 
-    for log in ${existLogs[@]}
+    for log in "${existLogs[@]}"
     do
       bn="`basename \"$log\"`"
-      rangeLogs+="${TMP}/${bn} "
+      rangeLogs+=("${TMP}/${bn}")
 
       if [ "$rfOpts" ]; then
         DEBUG_RANGE_FIND=1 LC_ALL=C "${SHYSTEMD_BIN_DIR}"/range-find -f "${log}" -S -p '%b-%e-%T-%Z' ${rfOpts[@]} -n > "${TMP}/${bn}"
@@ -211,18 +227,18 @@ fi
     done
 
     if [ "$lines" ]; then
-      merge ${rangeLogs[@]} | tail -n "$lines"
+      merge "${rangeLogs[@]}" | tail -n "$lines"
     else
-      merge ${rangeLogs[@]}
+      merge "${rangeLogs[@]}"
     fi
   else
     # no range => whole file(s)
-    merge ${existLogs[@]}
+    merge "${existLogs[@]}"
   fi
 
   # Bug - could miss log entries between phases here
 
-  [ "$follow" ] && tail -n0 -F ${allLogs[@]} 2>/dev/null
+  [ "$follow" ] && tail -n0 -F "${allLogs[@]}" 2>/dev/null
 ) | (
 # FIRST LINE
   if [ "$lines" ]; then

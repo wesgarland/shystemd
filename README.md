@@ -64,10 +64,12 @@ test environments include:
 best-known tool for the same problem: a single Python 3 script, EUPL-licensed. Choose by what you
 need:
 
-- **Commands and directives:** it covers more directives, including `ExecStartPre`, `ExecStop`
-  and timeouts. Both cover the service commands installers, scripts and people checking on a
-  service use: start, stop, restart, reload, status, show, kill, mask, is-active, cat and the
-  unit listings.
+- **Commands and directives:** both cover the service commands installers, scripts and people
+  checking on a service use (start, stop, reload, status, show, mask, list-dependencies and the
+  like), drop-ins and the common `Exec*` directives. It also has `preset`,
+  `get-default`/`set-default`, user units (`--user`), SysV `init.d` scripts, timeouts and the finer
+  `Restart=` values. Shystemd also has `ExecCondition=`, `edit`, `whoami` and `UMask=`, and honours
+  `RootDirectory=`, which it ignores.
 - **Logs:** its `journalctl3.py` shows one unit's log (`-u`, `-f`, `-n`). Shystemd's `jhournalctl`
   merges several units' logs by time and supports `--since`, `--until` and `--grep`.
 - **Dependencies:** it starts units one after another, ordered by `After=`. Shystemd turns `After=`
@@ -209,16 +211,18 @@ however they are relatively minor.
 - dbus messaging
 
 ### Major Semantic Differences
-- Unit patterns in `systemctl` are resolved against units loaded in memory; `shystemctl` patterns
-  are resolved against unit files on the disk.
 - `systemctl` uses a graphical authentication frontend to ask for passwords; `shystemctl` uses `sudo`.
 - `PrivateTmp` support in `shystemd` doesn't really work as expected; it just makes and cleans up an
   extra `$TMPDIR`.
 - `systemctl` can send logs to syslog and the journal; `shystemctl` can only send to one or the
   other.
-- `enable`, `disable` and `reenable` do nothing but act on `--now`: there is no boot to start
-  units at. `is-enabled` and `list-unit-files` report a unit with an `[Install]` section as enabled,
-  one without as static. `reset-failed` does nothing: shystemd keeps no failed state.
+- `enable` makes the links that systemd's does and `is-enabled` reports them, but there is no boot to
+  start the units at. There are no presets.
+- Whether a unit `failed` is read from its log, except for `Type=oneshot`. A unit whose
+  `StandardOutput` is `syslog`, or whose type is `forking`, is `inactive` once its process has exited,
+  whatever the exit status was.
+- `Type=exec`, `idle` and `notify` run as `simple`: the unit counts as started once launched.
+- A `Type=oneshot` unit whose command fails makes `start` fail, as under systemd.
 - Shystemd keeps units in one directory, so `mask` moves the unit file aside to
   `<unit>.service.masked` before linking the name to `/dev/null`; `unmask` moves it back.
 - Units start with `SIGHUP` at its default disposition only where `env` is GNU coreutils 8.31 or
@@ -234,35 +238,81 @@ however they are relatively minor.
   them as they are.
 - An empty `Environment=` does not discard the settings before it.
 
+### Naming units
+A `UNIT` argument means what it means to `systemctl`:
+- `.service` is added to a name without a unit suffix. Names with another suffix (`.timer`, `.socket`)
+  are units which shystemd does not have.
+- An argument containing `*`, `?` or `[` is a pattern. It is matched against whole names, suffix
+  included, of the units in use: those which are active, activating or failed. Quote it, so that the
+  shell does not expand it first. `stop 'dcp-*'` stops `dcp-a.service` and `dcp-b.service`; `stop 'dcp-?'`
+  stops nothing, because of the `.service`; `start 'dcp-*'` starts nothing which is stopped.
+- A pattern matching nothing is not an error, except to `is-active` and `is-failed`.
+- A backslash in a pattern is an ordinary character, and so are braces.
+- `enable`, `disable`, `reenable`, `mask`, `unmask`, `is-enabled` and `edit` do not take patterns.
+- `--state` and `--failed` limit the units which a pattern matches, and the ones listed.
+- `list-unit-files` matches its patterns against the unit files. `list-units` shows units in use, and
+  with `--all` every unit.
+- `status` also takes the process id of one of a unit's processes, and `enable` the path of a unit file.
+- `name@instance` is an instance of the template `name@.service`, with its own process, state and log.
+
+A unit file which appears after the last `daemon-reload` is read when it is first needed. A changed one
+is read again by `daemon-reload` only.
+
+### Exit codes
+Every command has the exit code that `systemctl` has in the same situation, so that a script behaves
+the same way with either:
+
+Situation                                             | Exit code
+|:----------------------------------------------------|:-------------
+start, stop, restart or reload of a unit which does not exist | 5
+start of a unit which fails, or is masked             | 1
+reload of a unit without `ExecReload=`                | 3
+is-active: none of the units is active                | 3, or 4 if none of them exists
+is-failed: none of the units is failed                | 1, or 4 if none of them exists
+status: a unit is not active                          | 3
+status: a unit does not exist                         | 4
+is-enabled: no unit is enabled or static              | 1, or 4 if none of them exists
+cat, kill, enable, disable or reset-failed of a unit which does not exist | 1
+unknown command or option, or no units named          | 1
+
+With several units, the ones which can be acted on are, and the exit code reports the failure. A unit
+whose `ConditionPathExists=` is not met is skipped, which is a success.
+
 ### shystemctl commands
 Command                | Description
 |:---------------------|:-------------
 daemon-reload          | Parse the unit files so that they can be used by other commands.
-start PATTERN...       | Start (activate) one or more units specified on the command line.
-stop PATTERN...        | Stop (deactivate) one or more units specified on the command line.
-restart PATTERN...     | Stop and then start one or more units. Units not running yet are started.
-try-restart PATTERN... | Restart the units that are running; leave the others alone.
-reload PATTERN...      | Run each unit's `ExecReload=`, with `$MAINPID` set.
-reload-or-restart PATTERN... | Reload the units that have `ExecReload=`; restart (or start) the others.
-try-reload-or-restart PATTERN... | `reload-or-restart`, for the units that are running.
-show [-p NAME] [--value] PATTERN... | Print unit properties as `Key=Value` lines; `-P NAME` is `--value -p NAME`.
-mask [--now] PATTERN... | Make units impossible to start; `--now` also stops them.
-unmask PATTERN...      | Undo `mask`.
-status PATTERN...      | Show each unit's state, main process and last 10 log lines; exits 3 if any is not active.
-is-active PATTERN...   | Print `active` or `inactive` for each unit (nothing with `-q`); exits 3 if any is not active.
-kill [-s SIGNAL] PATTERN... | Send a signal (default `TERM`) to each unit's processes.
-cat PATTERN...         | Show the unit files.
-list-units [PATTERN]   | List the units shystemd can manage, with their state.
+start UNIT...       | Start (activate) one or more units specified on the command line.
+stop UNIT...        | Stop (deactivate) one or more units specified on the command line.
+restart UNIT...     | Stop and then start one or more units. Units not running yet are started.
+try-restart UNIT... | Restart the units that are running; leave the others alone.
+reload UNIT...      | Run each unit's `ExecReload=`, with `$MAINPID` set.
+reload-or-restart UNIT... | Reload the units that have `ExecReload=`; restart (or start) the others.
+try-reload-or-restart UNIT... | `reload-or-restart`, for the units that are running.
+show [-p NAME] [--value] UNIT... | Print unit properties as `Key=Value` lines; `-P NAME` is `--value -p NAME`.
+mask [--now] UNIT... | Make units impossible to start; `--now` also stops them.
+unmask UNIT...      | Undo `mask`.
+status UNIT...      | Show each unit's state, main process and last 10 log lines; exits 3 if any is not active.
+is-failed [UNIT...]    | Print each unit's state (nothing with `-q`); succeeds if any is failed. Without units, asks about all of them.
+is-active UNIT...   | Print `active` or `inactive` for each unit (nothing with `-q`); succeeds if any is active.
+kill [-s SIGNAL] UNIT... | Send a signal (default `TERM`) to each unit's processes.
+cat UNIT...         | Show the unit files.
+edit --full UNIT... | Edit the unit files in `$SYSTEMD_EDITOR`, `$EDITOR`, `$VISUAL` or `vi`, then reload them.
+whoami [PID...]        | Print the unit a process (default: the caller) belongs to.
+list-units [PATTERN]   | List the active and failed units, with their state; `--all` adds the others, `--state=` and `--failed` select.
 list-unit-files [PATTERN] | List the unit files, and whether each is enabled.
-is-enabled PATTERN...  | Print `enabled`, `static` or `masked` for each unit (nothing with `-q`); fails if any is masked.
-enable, disable, reenable [--now] | Do nothing; with `--now`, start, stop or try-restart the units.
-reset-failed           | Accepted for compatibility; it does nothing.
-show-config PATTERN... | *extension* - dump configuration information to console.
+list-dependencies [--after\|--before] [UNIT] | Show the tree of units a unit (default `multi-user.target`) depends on or is ordered with.
+is-enabled UNIT...     | Print `enabled`, `disabled`, `indirect`, `static` or `masked` for each unit (nothing with `-q`); fails if all are disabled or masked.
+enable, disable, reenable [--now] UNIT... | Make or remove the links in the `.wants` directories of the unit's `WantedBy=` targets; with `--now`, also start, stop or try-restart the units.
+reset-failed [UNIT...] | Forget that units failed.
+show-config UNIT... | *extension* - dump configuration information to console.
 destroy                | *extension* - kill every process this install started; for cleaning up test environments.
 help                   | List the available commands.
 
 Options may come before or after the command, as with `systemctl`. `--type=service` is accepted;
-any other type is refused. `shystemctl` exits with the
+any other type is refused. The listings take `--no-legend` (no header or legend) and `--plain`
+(no marker column or tree lines), A unit whose process has exited and
+which `daemon` is about to restart shows as `activating auto-restart`. `shystemctl` exits with the
 command's status, so a failed `start` or `stop` fails the caller.
 
 ### jhournalctl options
@@ -280,8 +330,14 @@ Option                       | Description
 
 ### Unit files
 - `WantedBy` and `After` dependencies are supported and can be resolved in parallel
-- pattern (template) units are supported
+- template units (`name@.service`) are supported
 - %-based specifiers are supported
+- drop-ins: `<unit>.service.d/*.conf` files are read after the unit file, in name order. A
+  directive given again replaces the earlier value, except list directives (`Environment`,
+  `EnvironmentFile`, `After`, `Wants`, `Requires`, `WantedBy`, `Exec*` commands and the like),
+  which add to it; an empty assignment such as `ExecStartPost=` empties a list.
+- the output of `ExecStartPre=`, `ExecStop=` and the other `Exec*` commands goes to the unit's log,
+  as does the unit's own
 
 ### Supported directives
 
@@ -289,16 +345,22 @@ Section     | Directive               | Notes
 |:----------|:------------------------|:------
 [Unit]      | Description             |
 [Unit]      | After                   |
+[Unit]      | Wants, Requires         | shown by `list-dependencies`; they do not start the units named
 [Unit]      | ConditionPathExists     | including `!`
 [Unit]      | StartLimitIntervalSec   | delay between restarts
-[Service]   | Type                    | `simple`, `forking`, `oneshot`
-[Service]   | ExecStart               |
+[Service]   | Type                    | `simple`, `exec`, `idle`, `notify` (all run as `simple`), `forking`, `oneshot`
+[Service]   | ExecStart               | a `-` prefix makes a failing `oneshot` command count as success; other prefixes are refused
 [Service]   | User                    |
 [Service]   | Group                   |
 [Service]   | WorkingDirectory        |
 [Service]   | Environment             | may be repeated; assignments with spaces in them need quotes
 [Service]   | EnvironmentFile         | may be repeated; a leading `-` makes the file optional
-[Service]   | ExecReload              | used by `reload`; `$MAINPID` is the main process
+[Service]   | ExecCondition           | may be repeated; exit status 1 to 254 skips the unit, 255 fails it
+[Service]   | ExecStartPre            | may be repeated; a failure ends the start unless the command has `-`
+[Service]   | ExecStartPost           | may be repeated; run once the unit is started
+[Service]   | ExecReload              | may be repeated; used by `reload`; `$MAINPID` is the main process
+[Service]   | ExecStop                | may be repeated; run before the unit's processes are signalled, with `$MAINPID`
+[Service]   | ExecStopPost            | may be repeated; run after the unit stopped
 [Service]   | PIDFile                 | for `Type=forking`
 [Service]   | Restart                 | `always`; `on-failure` is treated as `always`
 [Service]   | RemainAfterExit         |
@@ -313,6 +375,12 @@ Section     | Directive               | Notes
 [Install]   | WantedBy                |
 
 Other directives are read and ignored.
+
+## Testing
+`tests/systemd-compat/run` gives about 350 commands to shystemd and compares their exit codes and output
+with the answers that systemd 255 gave, which are recorded in `tests/systemd-compat/answers`. The
+differences that are intended are listed in `known-differences`; any other makes it fail. It installs
+shystemd in a temporary directory and runs as an ordinary user.
 
 ## Environment Variables
 

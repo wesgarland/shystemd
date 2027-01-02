@@ -1,0 +1,28 @@
+# -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
+# @file       load-new-units
+#             parse the unit files which were not there at the last daemon-reload; shystemctl does this
+#             before each command
+#
+# @author     Wes Garland, wes@distributive.network
+# @date       Jan 2027
+#
+
+[ -w "${SYSTEMD_CONF_ROOT}" ] || exit 0
+[ -d "${SHYSTEMD_SCRATCH_DIR}" ] || mkdir -m1777 -p "${SHYSTEMD_SCRATCH_DIR}"
+
+newUnits=()
+for filename in "${SYSTEMD_CONF_ROOT}"/system/*.service
+do
+  parsed="${SHYSTEMD_SCRATCH_DIR}/${filename##*/}.mk"
+  [ -e "$filename" ] && [ ! -e "$parsed" ] || continue
+  [ ${#newUnits[@]} -gt 0 ] || . "${SHYSTEMD_LIB_DIR}"/parse-unit
+  newUnits+=("$filename")
+  parseUnit "$filename" > "${parsed}.$$" && mv "${parsed}.$$" "$parsed" || rm -f "${parsed}.$$"
+done
+
+for filename in "${newUnits[@]}"
+do
+  [ "`readlink "$filename"`" != /dev/null ] || continue
+  unit="${filename##*/}"
+  $make unit="${unit%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk deps
+done

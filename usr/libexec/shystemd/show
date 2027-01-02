@@ -17,17 +17,20 @@ fi
 # Properties wanted, as an egrep alternation; empty means all
 wanted="`echo "${SHYSTEMD_SHOW_PROPERTIES}" | tr ', ' '||' | sed -e 's/^|*//' -e 's/|*$//' -e 's/||*/|/g'`"
 
-# forEachUnit runs showUnit in subshells, so whether a unit was shown yet is noted in a file
-shown="`mktemp`"
-trap 'rm -f "$shown"' EXIT
+shown=""
 
 showUnit()
 {
-  [ ! -s "$shown" ] || echo
-  echo "$1" >> "$shown"
-  $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties \
+  [ ! "$shown" ] || echo
+  shown=1
+  if unitFile "$1" > /dev/null; then
+    $make -s unit="${1%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-properties
+  else
+    printf '%s\n' "Id=$1" "Description=$1" LoadState=not-found ActiveState=inactive SubState=dead
+  fi \
   | if [ "$wanted" ]; then egrep "^($wanted)="; else cat; fi \
   | if [ "${SHYSTEMD_SHOW_VALUE}" ]; then sed 's/^[^=]*=//'; else cat; fi
 }
 
-forEachUnit showUnit
+forEachName showUnit
+exit 0

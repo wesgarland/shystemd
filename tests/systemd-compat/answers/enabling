@@ -1,0 +1,84 @@
+# enable and disable
+1 | is-enabled dcp-b | disabled |
+1 | is-enabled inst@ | disabled |
+1 | is-enabled inst@7 | disabled |
+0 | enable dcp-b |  | Created symlink /etc/systemd/system/multi-user.target.wants/dcp-b.service → /etc/systemd/system/dcp-b.service.
+0 | is-enabled dcp-b | enabled |
+0 | enable dcp-b |  |
+0 | enable dcp-b dcp-a |  |
+0 | enable -q dcp-b |  |
+0 | disable dcp-b |  | Removed "/etc/systemd/system/multi-user.target.wants/dcp-b.service".
+1 | is-enabled dcp-b | disabled |
+0 | disable dcp-b |  |
+1 | disable nosuch |  | Failed to disable unit: Unit file nosuch.service does not exist.
+1 | enable nosuch dcp-b |  | Failed to enable unit: Unit file nosuch.service does not exist.
+1 | is-enabled dcp-b | disabled |
+1 | enable inst@ |  | Failed to enable unit: Destination unit multi-user.target is a non-template unit.
+0 | enable inst@7 |  | Created symlink /etc/systemd/system/multi-user.target.wants/inst@7.service → /etc/systemd/system/inst@.service.~Created symlink /etc/systemd/system/other.target.wants/inst@7.service → /etc/systemd/system/inst@.service.~Unit /e
+0 | is-enabled inst@7 | enabled |
+1 | is-enabled inst@8 | disabled |
+0 | is-enabled inst@ | indirect |
+3 | is-active inst@7 | inactive |
+0 | disable inst@7 |  | Removed "/etc/systemd/system/other.target.wants/inst@7.service".~Removed "/etc/systemd/system/multi-user.target.wants/inst@7.service".
+1 | is-enabled inst@7 | disabled |
+1 | enable --now inst@ |  | Failed to enable unit: Destination unit multi-user.target is a non-template unit.
+0 | enable --now dcp-b |  | Created symlink /etc/systemd/system/multi-user.target.wants/dcp-b.service → /etc/systemd/system/dcp-b.service.
+0 | is-active dcp-b | active |
+0 | reenable dcp-b |  | Removed "/etc/systemd/system/multi-user.target.wants/dcp-b.service".~Created symlink /etc/systemd/system/multi-user.target.wants/dcp-b.service → /etc/systemd/system/dcp-b.service.
+0 | disable --now dcp-b |  | Removed "/etc/systemd/system/multi-user.target.wants/dcp-b.service".
+3 | is-active dcp-b | inactive |
+0 | reenable dcp-b |  | Created symlink /etc/systemd/system/multi-user.target.wants/dcp-b.service → /etc/systemd/system/dcp-b.service.
+0 | is-enabled dcp-b | enabled |
+0 | disable dcp-b |  | Removed "/etc/systemd/system/multi-user.target.wants/dcp-b.service".
+1 | enable masked dcp-b |  | Failed to enable unit: Unit file /etc/systemd/system/masked.service is masked.
+1 | is-enabled dcp-b | disabled |
+0 | reenable --now dcp-b |  | Created symlink /etc/systemd/system/multi-user.target.wants/dcp-b.service → /etc/systemd/system/dcp-b.service.
+3 | is-active dcp-b | inactive |
+0 | disable -q --now dcp-b |  |
+0 | enable /etc/systemd/system/dcp-b.service |  | Created symlink /etc/systemd/system/multi-user.target.wants/dcp-b.service → /etc/systemd/system/dcp-b.service.
+0 | is-enabled dcp-b | enabled |
+0 | disable /etc/systemd/system/dcp-b.service |  | Warning: Can't execute disable on the unit file path. Proceeding with the unit name.~Removed "/etc/systemd/system/multi-user.target.wants/dcp-b.service".
+1 | is-enabled dcp-b | disabled |
+1 | enable /nonexistent/x.service |  | Failed to enable unit: Unit file /nonexistent/x.service does not exist.
+1 | enable dcp-* |  | Glob pattern passed to enable, but globs are not supported for this.~Invalid unit name "dcp-*" escaped as "dcp-\x2a".~Failed to enable unit: Unit file dcp-\x2a.service does not exist.
+0 | enable --now dcp-c |  | The unit files have no installation config (WantedBy=, RequiredBy=, UpheldBy=,~Also=, or Alias= settings in the [Install] section, and DefaultInstance= for~template units). This means they are not meant to be enabled or disabled u
+0 | is-active dcp-c | active |
+0 | disable --now dcp-c |  | The unit files have no installation config (WantedBy=, RequiredBy=, UpheldBy=,~Also=, or Alias= settings in the [Install] section, and DefaultInstance= for~template units). This means they are not meant to be enabled or disabled u
+3 | is-active dcp-c | inactive |
+0 | enable --now tmpl@ |  | The unit files have no installation config (WantedBy=, RequiredBy=, UpheldBy=,~Also=, or Alias= settings in the [Install] section, and DefaultInstance= for~template units). This means they are not meant to be enabled or disabled u
+1 | enable |  | Too few arguments.
+# states
+1 | is-failed | running |
+1 | is-failed -q |  |
+0 | list-units --no-legend --state=bogus |  |
+0 | list-units --no-legend --plain --state=active dcp* | dcp-a.service loaded active running a~dcp-b.service loaded active running b |
+0 | list-units --no-legend --plain --state failed,active dcp* | dcp-a.service loaded active running a~dcp-b.service loaded active running b |
+0 | list-units --no-legend --plain --state=running dcp-a.service | dcp-a.service loaded active running a |
+0 | list-units --no-legend --plain dcp-c* |  |
+0 | stop --state=failed dcp-* |  |
+0 | is-active dcp-a | active |
+0 | kill --signal KILL dcp-a |  |
+0 | is-failed dcp-a | failed |
+0 | is-failed | degraded |
+0 | is-failed -q |  |
+0 | list-units --no-legend --plain --failed dcp* | dcp-a.service loaded failed failed a |
+0 | list-units --no-legend --plain --state=failed dcp* | dcp-a.service loaded failed failed a |
+0 | show --property Id --state=failed dcp* | Id=dcp-a.service |
+0 | restart --state=failed dcp* |  |
+0 | is-active dcp-a | active |
+1 | is-failed | running |
+1 | list-unit-files --no-legend --state=disabled dcp-a.service |  |
+0 | start --all dcp-a* |  |
+0 | stop -a nosuch* |  |
+1 | is-active --state |  | /usr/bin/systemctl: option '--state' requires an argument
+# processes
+status PID: 0 1
+1 | status -n0 1999999999 |  | Failed to open PID 1999999999: No such process
+1 | cat 1999999999 |  | No files found for 1999999999.service.
+# new and changed unit files
+3 | is-active newcomer | inactive |
+0 | start newcomer |  |
+0 | is-active newcomer | active |
+0 | show -p Description --value newcomer | first |
+0 | show -p Description --value newcomer | first |
+0 | show -p Description --value newcomer | second |

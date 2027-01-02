@@ -1,6 +1,6 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       stop
-#             stop a given unit
+#             stop the given units
 #
 # @author     Wes Garland, wes@kingsds.network
 # @date       Feb 2022
@@ -13,5 +13,4 @@ stop()
   unitMake "$1" stop
 }
 
-forEachUnit stop
-
+forEachJob stop stop loaded

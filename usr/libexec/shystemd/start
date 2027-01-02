@@ -1,6 +1,6 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       start
-#             start a given unit
+#             start the given units
 #
 # @author     Wes Garland, wes@kingsds.network
 # @date       Feb 2022
@@ -8,9 +8,17 @@
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
+for arg in "${units[@]}"
+do
+  isGlob "$arg" && [ ! "${SHYSTEMD_ALL}" ] || continue
+  echo "Warning: systemctl start called with a glob pattern." >&2
+  echo "Hint: unit globs expand to loaded units, so start will usually have no effect." >&2
+  break
+done
+
 start()
 {
   unitMake "$1" start
 }
 
-forEachUnit start
+forEachJob start start

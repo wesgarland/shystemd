@@ -1,0 +1,101 @@
+q daemon-reload
+reset
+q reset-failed
+echo "# enable and disable"
+r is-enabled dcp-b
+r is-enabled inst@
+r is-enabled inst@7
+r enable dcp-b
+r is-enabled dcp-b
+r enable dcp-b
+r enable dcp-b dcp-a
+r enable -q dcp-b
+r disable dcp-b
+r is-enabled dcp-b
+r disable dcp-b
+r disable nosuch
+r enable nosuch dcp-b
+r is-enabled dcp-b
+r enable inst@
+r enable inst@7
+r is-enabled inst@7
+r is-enabled inst@8
+r is-enabled inst@
+r is-active inst@7
+r disable inst@7
+r is-enabled inst@7
+r enable --now inst@
+q stop dcp-b
+r enable --now dcp-b
+r is-active dcp-b
+r reenable dcp-b
+r disable --now dcp-b
+r is-active dcp-b
+r reenable dcp-b
+r is-enabled dcp-b
+r disable dcp-b
+r enable masked dcp-b
+r is-enabled dcp-b
+r reenable --now dcp-b
+r is-active dcp-b
+r disable -q --now dcp-b
+r enable /etc/systemd/system/dcp-b.service
+r is-enabled dcp-b
+r disable /etc/systemd/system/dcp-b.service
+r is-enabled dcp-b
+r enable /nonexistent/x.service
+r enable 'dcp-*'
+r enable --now dcp-c
+r is-active dcp-c
+r disable --now dcp-c
+r is-active dcp-c
+r enable --now tmpl@
+r enable
+echo "# states"
+reset
+q reset-failed
+r is-failed
+r is-failed -q
+r list-units --no-legend --state=bogus
+r list-units --no-legend --plain --state=active 'dcp*'
+r list-units --no-legend --plain --state failed,active 'dcp*'
+r list-units --no-legend --plain --state=running dcp-a.service
+r list-units --no-legend --plain 'dcp-c*'
+r stop --state=failed 'dcp-*'
+r is-active dcp-a
+r kill --signal KILL dcp-a
+sleep 0.3
+r is-failed dcp-a
+r is-failed
+r is-failed -q
+r list-units --no-legend --plain --failed 'dcp*'
+r list-units --no-legend --plain --state=failed 'dcp*'
+r show --property Id --state=failed 'dcp*'
+r restart --state=failed 'dcp*'
+r is-active dcp-a
+r is-failed
+r list-unit-files --no-legend --state=disabled dcp-a.service
+r start --all 'dcp-a*'
+r stop -a 'nosuch*'
+r is-active --state
+echo "# processes"
+pid="$("$systemctl" show -p MainPID --value other)"
+"$systemctl" status -n0 "$pid" > "$workDir/status" 2>&1
+echo "status PID: $? `grep -c "other.service - other" "$workDir/status"`"
+r status -n0 1999999999
+r cat 1999999999
+echo "# new and changed unit files"
+unitDir="$("$systemctl" show -p FragmentPath --value other)"
+unitDir="${unitDir%/*}"
+sed 's/^Description=.*/Description=first/' "$unitDir/other.service" > "$unitDir/newcomer.service"
+r is-active newcomer
+r start newcomer
+r is-active newcomer
+r show -p Description --value newcomer
+sed 's/^Description=.*/Description=second/' "$unitDir/other.service" > "$unitDir/newcomer.service"
+r show -p Description --value newcomer
+q daemon-reload
+r show -p Description --value newcomer
+q stop newcomer
+rm "$unitDir/newcomer.service"
+q daemon-reload

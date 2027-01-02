@@ -1,6 +1,7 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       is-active
-#             print whether each given unit is active; succeed only when all of them are
+#             print the state of each given unit. Exit status: 0 when any of them is active,
+#             4 when none of them exists, otherwise 3
 #
 # @author     Wes Garland, wes@distributive.network
 # @date       Dec 2026
@@ -8,17 +9,20 @@
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-# forEachUnit runs isActive in a subshell, so units that are not active are noted in a file
-inactive="`mktemp`"
-trap 'rm -f "$inactive"' EXIT
+requireUnits
+active=""
+exists=""
 
 isActive()
 {
-  local state=`$make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-active-state`
+  local state="`unitState "$1"`"
 
   [ "${SHYSTEMD_QUIET}" ] || echo "${state%% *}"
-  [ "${state%% *}" = "active" ] || echo "$1" >> "$inactive"
+  ! unitFile "$1" > /dev/null || exists=1
+  [ "${state%% *}" != "active" ] || active=1
 }
 
-forEachUnit isActive
-[ ! -s "$inactive" ] || exit 3
+forEachName isActive
+[ ! "$active" ] || exit 0
+[ ! "$exists" ] || exit 3
+exit 4

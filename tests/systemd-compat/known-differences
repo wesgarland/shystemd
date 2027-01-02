@@ -1,0 +1,28 @@
+# Commands whose answers differ from systemd's on purpose, as "scenario: command". README.md explains them.
+
+# shystemd has no presets, so there is a - where systemd prints one
+names: list-unit-files --no-legend dcp-*
+names: list-unit-files --no-legend zz*
+names: list-unit-files --no-legend dcp-a dcp-b*
+
+# systemd forgets an inactive unit which nothing refers to, even for --all; shystemd knows every unit file
+names: list-units --no-legend --plain --all dcp-c*
+
+# Units live in one directory, so mask moves the unit file aside where systemd refuses
+names: mask dcp-c
+names: start dcp-c
+names: is-enabled dcp-c
+names: status -n0 dcp-c
+names: is-active dcp-c
+
+# The recorded system had logged nothing for these units
+names: journal -u dcp-* -n1 --no-pager
+
+# There is no manager whose properties a bare show could print
+combinations: show
+
+# systemd prints the units which a pattern matches in no particular order; shystemd sorts them
+instances: show -p Id -p Description tmpl@*
+
+# A template is not a unit; this says inactive where systemd refuses the question
+instances: is-active tmpl@

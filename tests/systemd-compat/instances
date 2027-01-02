@@ -1,0 +1,31 @@
+q daemon-reload
+reset
+q stop other
+echo "# masked"
+r start masked
+r restart masked
+r stop masked
+r try-restart masked
+r reload masked
+r is-active masked
+r is-enabled masked
+r is-enabled masked dcp-a
+r is-failed masked
+r status -n0 masked | cut -c1-12
+r start masked dcp-c
+st
+r cat masked | cut -c1-30
+r kill masked
+r enable masked
+echo "# instances"
+r start tmpl@7
+r start 'tmpl@a-b'
+r is-active tmpl@7 'tmpl@a-b'
+r show -p Id -p Description 'tmpl@*'
+r stop 'tmpl@*'
+r is-active tmpl@7 'tmpl@a-b'
+r status -n0 tmpl@7 | cut -c1-12
+r is-enabled tmpl@
+r is-enabled tmpl@7
+r is-active tmpl@
+r cat tmpl@7 | cut -c1-8

@@ -1,7 +1,7 @@
 # -*-  Mode: sh; tab-width: 2; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file       status
-#             show the state of the given units and the end of their logs; exit status 3
-#             when any of them is not active, as systemctl does
+#             show the state of the given units and the end of their logs. Exit status: 3 for a unit
+#             that is not active, 4 for one that does not exist; of several, the first counts
 #
 # @author     Wes Garland, wes@distributive.network
 # @date       Dec 2026
@@ -9,20 +9,34 @@
 
 . "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-# forEachUnit runs showStatus in a subshell, so units that are not active are noted in a file
-inactive="`mktemp`"
-trap 'rm -f "$inactive"' EXIT
+status=""
+
+# A number is the process id of one of a unit's processes
+for ((i=0; i < ${#units[@]}; i++))
+do
+  [[ "${units[i]}" =~ ^[0-9]+$ ]] || continue
+  if ! ps -p "${units[i]}" > /dev/null; then
+    echo "Failed to open PID ${units[i]}: No such process" >&2
+    exit 1
+  fi
+  units[i]="$(units=("${units[i]}"); . "${SHYSTEMD_LIBEXEC_DIR}"/whoami)" || exit 4
+done
 
 showStatus()
 {
-  local state=`$make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-active-state`
+  if ! unitFile "$1" > /dev/null; then
+    echo "Unit $1 could not be found." >&2
+    status="${status:-4}"
+    return
+  fi
+  [[ "`unitState "$1"`" == active* ]] || status="${status:-3}"
 
-  $make -s unit="$1" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-status
+  $make -s unit="${1%.service}" -f "${SHYSTEMD_LIB_DIR}"/service.mk show-status
+  [ "${SHYSTEMD_LINES}" != 0 ] || return
   echo
-  "${SHYSTEMD_BIN_DIR}"/jhournalctl -u "$1" -n 10 --no-pager 2>/dev/null
+  "${SHYSTEMD_BIN_DIR}"/jhournalctl -u "$1" -n "${SHYSTEMD_LINES:-10}" --no-pager 2>/dev/null
   echo
-  [ "${state%% *}" = "active" ] || echo "$1" >> "$inactive"
 }
 
-forEachUnit showStatus
-[ ! -s "$inactive" ] || exit 3
+forEachName showStatus
+exit ${status:-0}

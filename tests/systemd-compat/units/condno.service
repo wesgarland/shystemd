@@ -1,0 +1,6 @@
+[Unit]
+Description=cond
+ConditionPathExists=/nonexistent
+[Service]
+WorkingDirectory=/tmp
+ExecStart=/bin/sleep 907

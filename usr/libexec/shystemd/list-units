@@ -1,36 +1,49 @@
 # -*-  Mode: sh; tab-width: 8; indent-tabs-mode: nil; sh-basic-offset: 2; -*-
 # @file         list-units
-#               shows systemd units we can manage
+#               shows the units which are active or have failed, or with --all every unit, in
+#               systemctl's layout; --state selects units by state; --no-legend leaves out the header and legend, --plain the leading marker column
 #
 # @author       Wes Garland, wes@kingsds.network
 # @date         Feb 2022
 #
 
-TAB="`echo -e '\x09'`"
+. "${SHYSTEMD_LIB_DIR}"/for-each-unit
 
-set -- "${units[@]}"
-(cd "${SYSTEMD_CONF_ROOT}/system" && ls >/dev/null && ls ${1:-*}.service 2>/dev/null) > /tmp/shystemd-list-units.$$
-sed 's/\.service$//' < /tmp/shystemd-list-units.$$ \
-| (
-    echo -e "\033[4mUNIT ${TAB}LOAD ${TAB}ACTIVE ${TAB}SUB ${TAB}DESCRIPTION${TAB} \033[0m"
-    while read unit
+TAB="`printf '\t'`"
+marker="  "
+[ ! "${SHYSTEMD_PLAIN}" ] || marker=""
+
+# A template is not a unit, its instances are
+allUnits="$(
+  {
+    matchingUnits | grep -v '@$'
+    loadedUnits | grep '@' | while read -r name
     do
-      $make unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk status
-      [ "$?" = "0" ] || exit 2
-    done\
-  )\
-| (column -t -s"$TAB" 2>/dev/null || cat)
+      matchesUnits "$name" && echo "${name%.service}"
+    done
+  } | sort -u
+)"
+unitList="$(
+  echo "$allUnits" | grep . | while read -r unit
+  do
+    line="`$make -s unit="$unit" -f "${SHYSTEMD_LIB_DIR}"/service.mk status | sed "s/^[^${TAB}]*/&.service/"`"
+    IFS="$TAB" read -r name load active sub description <<< "$line"
+    [ "$active" != inactive ] || [ "${SHYSTEMD_ALL}${SHYSTEMD_STATES}" ] || continue
+    ! wantedState "$load" "$active" "$sub" || echo "$line"
+  done
+)"
+(
+  [ "${SHYSTEMD_NO_LEGEND}" ] || echo "UNIT${TAB}LOAD${TAB}ACTIVE${TAB}SUB${TAB}DESCRIPTION"
+  echo "$unitList" | grep .
+) | alignColumns | sed "s/^/${marker}/"
 
-nUnits=`grep -c '^' /tmp/shystemd-list-units.$$`
-
-cat <<EOF
+[ "${SHYSTEMD_NO_LEGEND}" ] && exit 0
+cat <<EOT
 
 LOAD   = Reflects whether the unit definition was properly loaded.
 ACTIVE = The high-level unit activation state, i.e. generalization of SUB.
 SUB    = The low-level unit activation state, values depend on unit type.
 
-${nUnits} loaded units listed. Pass --all to see loaded but inactive units, too.
-To show all installed unit files use 'shystemctl list-unit-files'.
-EOF
-
-rm -f /tmp/shystemd-list-units.$$
+`echo "$unitList" | grep -c .` loaded units listed. Pass --all to see inactive units, too.
+To show all installed unit files use 'systemctl list-unit-files'.
+EOT

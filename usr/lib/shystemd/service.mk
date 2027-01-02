@@ -185,7 +185,7 @@ failed = $(if $(findstring -,$(Service_ExecStart_prefix)),,$(filter-out 0,$(shel
   else tail -n 50 $(unit-log) 2>/dev/null \
     | sed -n -e 's/.*client (pid [0-9]*) exited with \([0-9]*\) status, .*/\1/p' \
              -e 's/.*client (pid [0-9]*) killed by signal \([0-9]*\), .*/signal-\1/p' \
-    | tail -n 1 | sed -e 's/^signal-\(1\|2\|13\|15\)$$/0/'; fi)))
+    | tail -n 1 | sed -E 's/^signal-(1|2|13|15)$$/0/'; fi)))
 unit-log = $(if $(filter journal,$(Service_StandardOutput)),$(if $(filter oneshot forking,$(Service_Type)),/dev/null,$(JHOURNALD_LOG_DIR)/$(state-name).$(if $(filter log,$(journal_ext)),log,journal)),/dev/null)
 
 # A masked unit's file is a link to /dev/null (shystemctl mask)
